@@ -13,3 +13,9 @@ Run iOS beta manually from main for TestFlight after configuring approved ASC_PR
 Choose Model → Measure from image → Angled. Supply the measured width and height of a large rectangle directly on the wall. Mark its corners clockwise starting at top left. Choose an edge, rectangular opening or centered gable in that same plane. The four-point transform corrects planar perspective only. Avoid lens distortion, recessed features and roof edges projecting beyond the wall. The data export retains the calibration points, image dimensions, target and raw result. Verify readings against an independent physical measurement. Synthetic tests do not establish field accuracy.
 
 Only a manual run on main attempts signing after the mobile interface, calculation tests and unsigned compile pass. An absent credential fails the manual upload step. Push checks never read signing secrets.
+
+## Internal build checks
+
+Run node tests/capture.cjs and python3 -B tests/archive.py alongside the geometry tests. The photo mesh requires eight distinct ground photo slots. Exact repeats among additional photos are excluded. Unique files do not establish correct camera direction, overlap or accurate scale. Satellite slot 8 stays outside the reconstruction.
+
+The manual workflow checks that Xcode supports internal-only exports and verifies the signed device archive against the expected app, team, build number, device families, camera and photo usage descriptions and current bundled interface. It requests TestFlight internal testing only and retains the workflow build number. A successful upload command still requires Apple processing and confirmation of an eligible internal tester assigned to that build.

@@ -9,7 +9,6 @@ jobs:
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v6
-      - run: node tests/math.cjs && node tests/perspective.cjs
       - run: |
           set -eo pipefail
           export HOMEBREW_NO_AUTO_UPDATE=1
@@ -35,6 +34,11 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - run: |
+          node tests/math.cjs
+          node tests/perspective.cjs
+          node tests/capture.cjs
+          python -B tests/archive.py
+          bash -n beta.sh
           python -m pip install playwright
           python -m playwright install chromium --only-shell
           python tests/ui.py

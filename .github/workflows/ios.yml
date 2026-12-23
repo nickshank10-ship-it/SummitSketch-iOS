@@ -8,6 +8,7 @@ jobs:
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
+      - run: node tests/math.cjs
       - run: |
           set -eo pipefail
           brew list xcodegen || brew install xcodegen

@@ -1,0 +1,25 @@
+from playwright.sync_api import sync_playwright
+from pathlib import Path
+with sync_playwright() as pw:
+ b=pw.chromium.launch()
+ p=b.new_page(viewport={'width':390,'height':844})
+ p.set_default_timeout(2500)
+ errors=[]
+ p.on('pageerror',lambda e: errors.append(str(e)))
+ p.goto(Path('App/index.html').resolve().as_uri())
+ p.wait_for_selector('#model')
+ p.screenshot(path='/tmp/model.png')
+ for t in ['Report','Plans','Capture','Compare']:
+  p.get_by_role('button',name=t,exact=True).click()
+  assert p.evaluate('document.body.scrollWidth')<=390
+ p.locator('input[type=file]').set_input_files('/tmp/model.png')
+ p.wait_for_selector('#trace')
+ p.locator('input[type=number]').fill('10')
+ for x,y in [(10,15),(60,15),(20,40),(260,40),(260,200)]:p.locator('#trace').click(position={'x':x,'y':y})
+ p.get_by_text('Apply',exact=True).click()
+ assert 'Within 5%' in p.inner_text('body')
+ p.reload()
+ p.get_by_text('Report',exact=True).click()
+ p.wait_for_selector('text=Within 5%')
+ assert not errors, errors
+ print('Mobile UI, synthetic scale trace and persistence passed')

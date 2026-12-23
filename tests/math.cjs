@@ -1,0 +1,20 @@
+const assert=require('node:assert/strict'),fs=require('node:fs')
+const source=fs.readFileSync('App/index.html','utf8').split('<script>')[1].split('</script>')[0]
+const window={}
+eval(source.replace('\nstart()','')+`
+assert.equal(calc(job).gross,1745)
+assert.equal(calc(job).net,1610)
+assert.equal(calc(job).area,48*32*Math.sqrt(1.25))
+assert.equal(calc({...job,hip:true}).ridge,16)
+assert.equal(calc({...job,hip:true}).hips,96)
+assert.equal(calc({...job,hip:true,w:12}).valid,false)
+assert.equal(calc({...job,open:2000}).valid,false)
+assert.equal(readTrace([[0,0],[40,0],[20,10]],0,'p'),6)
+assert.equal(readTrace([[0,0],[40,0],[0,0],[160,0]],10,'w'),40)
+assert.deepEqual(readTrace([[0,0],[40,0],[0,0],[160,0],[160,120]],10,'sat'),[40,30])
+assert.equal(readTrace([[0,0],[40,0],[0,0],[160,0],[320,0]],10,'sat'),undefined)
+assert.equal(readTrace([[0,0],[0,0],[0,0],[160,0]],10,'w'),undefined)
+assert.ok(sketch(job).includes('70104 45720 0'))
+assert.equal(geometry(job).roof.length,2)
+console.log('13 checks passed')
+`)

@@ -1,1 +1,143 @@
-SummitSketch • Capture interface pending
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>SummitSketch</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef3f4;color:#112f3c;font:15px/1.45 -apple-system,BlinkMacSystemFont,Arial,sans-serif}main{max-width:900px;margin:auto;padding:15px}header,.row,nav{display:flex;align-items:center;justify-content:space-between;gap:6px}header{font-size:22px;font-weight:750;letter-spacing:-1px;margin:7px 0 18px}header b{color:#008773}button,.pick{border:0;border-radius:11px;background:#dcebea;color:#15575b;cursor:pointer;font:600 14px inherit;font-family:inherit;font-weight:600;padding:12px;min-height:44px}button:hover,.pick:hover{background:#bde6de}.on,.primary{background:#103646!important;color:white}nav{margin:15px 0;gap:2px}nav button{flex:1;padding:9px 4px;font-size:13px}section{background:white;padding:17px;margin:12px 0;border:1px solid #dae5e7;border-radius:18px;break-inside:avoid}h2,h3{margin:0 0 9px;letter-spacing:-.5px}p,small,label{color:#516a75}p{margin:6px 0 14px}small,label{font-size:13px}input,select{display:block;width:100%;font:inherit;font-size:16px;color:#122f3b;border:1px solid #cfdee2;border-radius:9px;padding:10px;background:#f7fafb;margin-top:4px}input[type=file]{display:none}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.hero{background:#0b2738 radial-gradient(#244655 1px,transparent 1px) 0 0/18px 18px;color:#fff;border:0}.hero small{color:#7ae8d2}.hero b{font-size:22px;display:block}canvas,img{width:100%;display:block;border-radius:9px}canvas{touch-action:none}.shot{height:102px;object-fit:cover;margin-bottom:7px}.pick{display:block;text-align:center}.row{flex-wrap:wrap}.line{border-bottom:1px solid #e6eded;padding:9px 0}.tag{color:#007264;letter-spacing:1.6px;font-weight:700;font-size:11px;text-transform:uppercase}.warn{background:#fff2d9;color:#815117;padding:12px;border-radius:11px;font-size:14px}#status{position:sticky;bottom:8px;color:white;background:#006759;border-radius:12px;padding:10px}#status:empty{display:none}#trace{touch-action:manipulation}
+@media(min-width:680px){.grid{grid-template-columns:repeat(4,minmax(0,1fr))}main{padding:25px}}
+@media print{button,nav,.hide,#status{display:none!important}body{background:white}section{margin:5px;padding:8px}.hero,.hero small{color:black;background:white}canvas{max-height:210px;object-fit:contain}}
+</style>
+<main><header><span><b>⌃</b> SummitSketch</span><button onclick="go(4)">Plans</button></header><nav></nav><div id="page"></div><div id="status" role=status></div></main>
+<script>
+const $=id=>document.getElementById(id),views=['Front','Front right','Right','Right rear','Rear','Rear left','Left','Left front'],bridge=window.webkit?.messageHandlers?.field
+let tab=1,angle=.63,photos={},points=[],selected=0,target='w',reference=0,db,job={name:'Sample • Cedar Ridge',w:46,d:30,h:10,p:6,o:1,waste:10,open:135,hip:false,source:'',demo:true,log:[]}
+const note=t=>$('status').textContent=t, fmt=n=>Number(n.toFixed(2)).toLocaleString('en-US',{maximumFractionDigits:2}),esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
+function save(){if(db){let tx=db.transaction('draft','readwrite');tx.objectStore('draft').put({job,photos},1);tx.onabort=()=>note('Storage full. Export before leaving.')}}
+function start(){
+ render()
+ try{let req=indexedDB.open('SummitField',1)
+ req.onupgradeneeded=()=>req.result.createObjectStore('draft')
+ req.onsuccess=()=>{db=req.result;let r=db.transaction('draft').objectStore('draft').get(1);r.onsuccess=()=>{if(r.result){({job,photos}=r.result);render()}}}
+ req.onerror=()=>note('Session only · storage unavailable')
+ }catch{note('Session only · storage unavailable')}
+}
+function resetJob(){job={name:'',w:0,d:0,h:0,p:0,o:0,waste:0,open:0,hip:false,source:'',demo:false,log:[]};photos={};selected=0;points=[];save();go(0)}
+function go(i){tab=i;points=[];note('');render();scrollTo(0,0)}
+function change(k,v){job[k]=v;save();render()}
+function field(k,title){return '<label>'+title+'<input type=number min=0 step=any inputmode=decimal value="'+job[k]+'" onchange="change(\''+k+'\',Math.min(10000,Math.max(0,+this.value||0)))"></label>'}
+function pick(i,title,multi=false){return '<label class=pick>'+(photos[i]?'<img class=shot src="'+photos[i]+'">':'')+title+'<input type=file accept="image/*" '+(multi?'multiple':'')+' onchange="upload('+i+',this.files)"></label>'}
+async function upload(i,files){
+ try{for(const file of files){
+ let img=new Image(),url=URL.createObjectURL(file);img.src=url;await img.decode();URL.revokeObjectURL(url)
+ let c=document.createElement('canvas'),scale=Math.min(1,1920/Math.max(img.width,img.height));c.width=img.width*scale;c.height=img.height*scale;c.getContext('2d').drawImage(img,0,0,c.width,c.height)
+ let key=i===9?Math.max(8,...Object.keys(photos).map(Number))+1:i
+ photos[key]=c.toDataURL('image/jpeg',.87);if(i===8)delete job.sat
+ }points=[];save();render()}catch{note('Image could not be read. Try JPEG.')}
+}
+function mesh(){if(!bridge)return note('Photo reconstruction requires the iOS build.');note('Preparing photos…');bridge.postMessage({action:'mesh',images:Object.keys(photos).filter(i=>i!=8).map(i=>photos[i].split(',')[1])})}
+// Port of Roof Measure Pro pitchFactor and sectionArea
+const pitchFactor=rise=>Math.sqrt(1+(rise/12)**2)
+function calc({w,d,h,p,o,open,waste,hip}){
+ let W=w+2*o,D=d+2*o,s=p/12,f=pitchFactor(p),area=W*D*f,gross=2*(w+d)*h+(hip?0:d*d*s/2)
+ return {W,D,area,gross,net:gross-open,ridge:hip?W-D:W,eave:hip?2*(W+D):2*W,rake:hip?0:2*D*f,hips:hip?2*D*Math.sqrt(2+s*s):0,order:area*(1+waste/100)/100,valid:w>0&&d>0&&h>0&&p>0&&p<=36&&o*s<h&&(!hip||w>=d)&&gross>=open}
+}
+function geometry({w,d,h,o,p,hip}){
+ let x=w/2,y=d/2,z=h+y*p/12,r=hip?x-y:x,u=h-o*p/12
+ let loop=(a,b,t)=>[[-a,-b,t],[a,-b,t],[a,b,t],[-a,b,t]]
+ let v=[...loop(x,y,0),...loop(x,y,h),...loop(x+o,y+o,u),[-r,0,z],[r,0,z],[-x,0,z],[x,0,z]]
+ let faces=[[0,3,2,1],[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7]]
+ if(!hip)faces.push([5,6,15],[7,4,14])
+ let roof=[[8,9,13,12],[10,11,12,13]]
+ if(hip)roof.push([9,10,13],[11,8,12])
+ return {v,faces,roof}
+}
+function draw(){
+ let c=$('model');if(!c)return
+ let {v,faces,roof}=geometry(job),g=c.getContext('2d'),a=Math.cos(angle),b=Math.sin(angle)
+ let q=v.map(([x,y,z])=>[a*x-b*y,.45*(b*x+a*y)-.893*z,.893*(b*x+a*y)+.45*z])
+ let span=i=>[Math.min(...q.map(t=>t[i])),Math.max(...q.map(t=>t[i]))], [l,r]=span(0),[t,k]=span(1),s=Math.min(830/(r-l),370/(k-t))
+ g.clearRect(0,0,900,420)
+ function paint(faces,colors){
+ let depth=f=>f.reduce((sum,i)=>sum+q[i][2],0)/f.length
+ faces.map((f,i)=>[f,i]).sort(([f],[j])=>depth(j)-depth(f)).forEach(([f,i])=>{
+ g.beginPath();for(let n of f){let [x,y]=q[n];g.lineTo(450+(x-(l+r)/2)*s,210+(y-(t+k)/2)*s)}g.closePath();g.fillStyle=colors[i%colors.length];g.fill();g.strokeStyle='#0c3645';g.lineWidth=2;g.stroke()})
+ }
+ paint(faces,['#acc3cb','#e5f2f5','#aac7d1','#d5e6eb','#b7cad2','#aac7d1','#b7cad2']);paint(roof,['#30cbb0','#168b88','#55e2ca','#16aa9b'])
+}
+function satellite(m){
+ if(!job.sat)return 'Satellite check pending'
+ let [w,d]=job.sat,delta=Math.max(Math.abs(w/m.W-1),Math.abs(d/m.D-1))
+ return 'Satellite roof outline '+fmt(w)+' × '+fmt(d)+' ft · largest side difference '+fmt(delta*100)+'% · '+(delta>.05?'Review discrepancy':'Within 5% screening tolerance')+'. Pitch and height unchecked. '+esc(job.source)
+}
+function render(){
+ document.querySelector('nav').innerHTML=['Capture','Model','Compare','Report'].map((s,i)=>'<button class="'+(tab===i?'on':'')+'" onclick="go('+i+')">'+s+'</button>').join('')
+ let m=calc(job),count=views.filter((_,i)=>photos[i]).length
+ let h='<div class="row"><span class=tag>'+(job.demo?'Example project':'Current project')+' · '+count+'/8 views</span><details class=hide><summary>New project</summary><button onclick="resetJob()">Clear current draft &amp; start</button></details></div>'
+ h+=tab===0?'<label>Address or project<input value="'+esc(job.name)+'" onchange="job.name=this.value;save()"></label>':'<h2>'+esc(job.name||'Untitled building')+'</h2>'
+ if(job.demo&&tab!==4)h+='<div class=warn>Sample dimensions · start a new project before field use.</div>'
+ if(tab===0)h+='<section><h2>Walk the perimeter</h2><p>Start at the front. Keep the foundation, corners and eaves in view. Take overlapping shots between stops, including obscured returns. Include a measured reference on each face.</p><div class=grid>'+views.map((v,i)=>pick(i,(photos[i]?'✓ ':'＋ ')+v)).join('')+'</div><br>'+pick(9,'Add overlapping photos · '+Object.keys(photos).filter(i=>i>=9).length+' added',true)+'</section><section><h3>Photo mesh · iOS</h3><p>Use a dense set with roughly 70% overlap. This experimental USDZ is separate from the dimensioned model. Eight views alone may fail.</p><button onclick="mesh()">Reconstruct & share USDZ</button></section><button class=primary onclick="go(1)">Measure building →</button>'
+ if(tab===1||tab===3){
+ if(m.valid)h+='<section class=hero><div class=row><small>3D  /  '+(job.hip?'HIP':'GABLE')+'</small><small class=hide>Drag to rotate ↻</small></div><canvas id=model width=900 height=420></canvas><div class=row>'+[['Roof ft²',m.area],['Squares',m.area/100],['Net wall ft²',m.net]].map(([l,v])=>'<div><small>'+l+'</small><b>'+fmt(v)+'</b></div>').join('')+'</div></section>'
+ else h+='<p class=warn>Enter positive width, depth, height and pitch up to 36/12. Hip width must equal or exceed depth. Check openings and overhang.</p>'
+ if(tab===1)h+='<section><h3>Building dimensions</h3><p>One rectangular structure. Ridge parallel to the front. Equal overhangs. Height to roof line at wall.</p><select aria-label="Roof type" onchange="change(\'hip\',this.selectedIndex===1)"><option>Gable</option><option '+(job.hip?'selected':'')+'>Hip</option></select><br><div class=grid>'+[['w','Front width · ft'],['d','Side depth · ft'],['h','Wall height · ft'],['p','Pitch · rise / 12'],['o','Overhang · ft'],['open','Openings · ft²'],['waste','Waste · %']].map(a=>field(...a)).join('')+'</div></section>'+tracePanel(false)
+ if(tab===3&&m.valid){
+ h+='<section><span class=tag>Preliminary takeoff · '+new Date().toLocaleDateString()+'</span><p>Field verification required. One rectangle only. No valleys, additions or dormers.</p><div class=warn>'+satellite(m)+'</div>'+[['Width × depth × height',[job.w,job.d,job.h].join(' × ')+' ft'],['Pitch',job.p+'/12'],['Overhang',job.o+' ft'],['Roof plan',fmt(m.W*m.D)+' ft²'],['Order incl. '+job.waste+'% waste',fmt(m.order)+' SQ'],['Ridge',fmt(m.ridge)+' ft'],['Eaves',fmt(m.eave)+' ft'],['Rakes',fmt(m.rake)+' ft'],['Hips',fmt(m.hips)+' ft'],['Front / rear each',fmt(job.w*job.h)+' ft²'],['Left / right each',fmt(m.gross/2-job.w*job.h)+' ft²'],['Gross walls',fmt(m.gross)+' ft²'],['Openings',fmt(job.open)+' ft²']].map(([a,b])=>'<div class="line row">'+a+'<b>'+b+'</b></div>').join('')+'<p>Photo readings (history) · '+esc(job.log.join(' · ')||'No ground traces')+'</p></section><div class="row hide"><button class=primary onclick="printIt()">Print / PDF</button><button onclick="exportIt(1)">3D OBJ</button><button onclick="exportIt(2)">Sketch XML</button><button onclick="exportIt(3)">Data JSON</button></div><p>Experimental wall footprint XML only. Xactimate ESX import pending.</p>'
+ }}
+ if(tab===2){selected=8;h+='<section><h2>Satellite cross-check</h2><p>Use a current, licensed overhead image with a visible scale bar. Compare outer roof edges, including overhangs. Oblique imagery distorts lengths.</p>'+pick(8,'Choose satellite image')+'<label>Source and imagery date<input value="'+esc(job.source)+'" onchange="change(\'source\',this.value)"></label></section>'+tracePanel(true)+'<p class=warn>'+(m.valid?satellite(m):'Complete dimensions first')+'</p>'}
+ if(tab===4)h='<h2>Monthly plans</h2><p>Beta preview · no purchases or charges.</p>'+[['Field','5 reports','49.99'],['Pro','12 reports','99.99'],['Unlimited','Unlimited reports','199.99']].map(([a,b,c])=>'<section class=row><div><h3>'+a+'</h3>'+b+'</div><h2>$'+c+'</h2></section>').join('')+(bridge?'<button onclick="bridge.postMessage({action:\'plans\'})">Check Apple prices</button>':'')
+ $('page').innerHTML=h
+ if($('model')){draw();let prev;$('model').onpointerdown=e=>{prev=e.clientX;e.target.setPointerCapture(e.pointerId)};$('model').onpointermove=e=>{if(e.target.hasPointerCapture(e.pointerId)){angle+=(e.clientX-prev)/90;prev=e.clientX;draw()}}}
+ if($('trace'))setupTrace()
+}
+function tracePanel(sat){
+ if(!sat&&selected===8)selected=0
+ let choices=views.map((v,i)=>photos[i]?'<option value="'+i+'" '+(selected==i?'selected':'')+'>'+v+'</option>':'').join('')
+ if(!sat&&!choices)return '<button onclick="go(0)">Add photos to measure →</button>'
+ if(!sat&&!photos[selected])selected=views.findIndex((_,i)=>photos[i])
+ if(!photos[selected])return ''
+ return '<section><h3>Measure from image</h3>'+(sat?'':'<select aria-label="View" onchange="selected=+this.value;points=[];render()">'+choices+'</select><select aria-label="Dimension" onchange="target=this.value;points=[];render()">'+Object.entries({w:'Front width',d:'Side depth',h:'Wall height',p:'Pitch from gable end',open:'Add rectangular opening'}).map(([k,v])=>'<option value="'+k+'" '+(k===target?'selected':'')+'>'+v+'</option>').join('')+'</select><p>Use a straight-on image. Reference and measured edge must be in the same plane. Perspective can bias results.</p>')+(!sat&&target==='p'?'<p>Tap one eave end, opposite eave end and centered ridge peak on a symmetric gable.</p>':'<label>Known '+(sat?'scale bar':'reference')+' length · ft<input type=number min=0 step=any value="'+reference+'" onchange="reference=+this.value"></label><p>Tap both ends of the reference, then '+(sat?'three consecutive outer roof corners, front edge first.':target==='open'?'three consecutive corners of the opening.':'both ends of the target edge.')+'</p>')+'<canvas id=trace></canvas><div class=row><button onclick="points.pop();setupTrace()">Undo</button><span id=step></span><button class=primary onclick="applyTrace()">Apply</button></div></section>'
+}
+const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])
+function setupTrace(){
+ let c=$('trace'),im=new Image(),sat=tab===2,n=sat||target==='open'?5:target==='p'?3:4
+ im.onload=()=>{
+ let g=c.getContext('2d');c.width=im.width;c.height=im.height
+ function refresh(){
+ g.drawImage(im,0,0);let unit=c.width/c.clientWidth;g.lineWidth=3*unit
+ points.forEach(([x,y],i)=>{g.strokeStyle=g.fillStyle=i<2?'#ffbc38':'#25f7d7';g.beginPath();g.arc(x,y,5*unit,0,Math.PI*2);g.fill()
+ if(i&&(i!==2||(!sat&&target==='p'))){g.beginPath();g.moveTo(...points[i-1]);g.lineTo(x,y);g.stroke()}})
+ $('step').textContent=points.length+' / '+n+' points'
+ }
+ c.onclick=e=>{if(points.length>=n)return;let r=c.getBoundingClientRect();points.push([(e.clientX-r.left)*c.width/r.width,(e.clientY-r.top)*c.height/r.height]);refresh()};if(c.isConnected)refresh()
+ };im.src=photos[selected]
+}
+function readTrace(pts,ref,mode){
+ let [a,b,c,d,e]=pts
+ if(!c||dist(a,b)<10)return
+ if(mode==='p')return 24*Math.abs((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]))/dist(a,b)**2
+ if(!d||!(ref>0)||dist(c,d)<5)return
+ let f=ref/dist(a,b),x=dist(c,d)*f
+ if(!['sat','open'].includes(mode))return x
+ if(!e||dist(d,e)<5||Math.abs((c[0]-d[0])*(e[0]-d[0])+(c[1]-d[1])*(e[1]-d[1]))>0.18*dist(c,d)*dist(d,e))return
+ let y=dist(d,e)*f;return mode==='sat'?[x,y]:x*y
+}
+function applyTrace(){
+ let v=readTrace(points,reference,tab===2?'sat':target)
+ if(!v)return note('Check scale, point spacing and square corners.')
+ if(tab===2)job.sat=v
+ else{job[target]=Math.round(100*(v+(target==='open'?job.open:0)))/100;job.log.push(views[selected]+' '+target+' '+fmt(v))}
+ points=[];save();render();note('Applied · '+(Array.isArray(v)?v.map(fmt).join(' × ')+' ft':fmt(v)))
+}
+function printIt(){if(bridge)bridge.postMessage({action:'print'});else window.print()}
+// Adapted from XLS to ESX Converter / esx-sketch-write.ts, footprint only.
+function sketch({w,d,h}){
+ let U=1524,height=Math.round(h*U),x=Math.round(w*U),y=Math.round(d*U)
+ if(Math.min(x,y,height)<1)throw Error('Invalid footprint')
+ let ids=[0,1,2,3]
+ return '<SKETCHDOCUMENT><COORDINATE3>0 0 0 '+x+' 0 0 '+x+' '+y+' 0 0 '+y+' 0</COORDINATE3><SKETCHLEVEL id="SKT1" name="Main Level">'+ids.map(i=>'<SKETCHLEVELVERTEX id="SKT'+(2+i)+'" vertex="'+i+'" wallIDs="'+(6+(i+3)%4)+' '+(6+i)+'"/>').join('')+ids.map(i=>{let j=(i+1)%4;return '<SKETCHWALL id="SKT'+(6+i)+'" vertexIDs="'+(2+i)+' '+(2+j)+'" coordIndex="'+[i,j,i,j].join(' ')+'" roomIDs="10 0" thickness="508" wallHeight="'+height+'"/>'}).join('')+'<SKETCHROOM id="SKT10" wallIDs="6 7 8 9" key="GRP1" grpDesc="Footprint" ceilingHeight="'+h+'" floorHeight="0" mainRoomID="0"/></SKETCHLEVEL></SKETCHDOCUMENT>'
+}
+function exportIt(i){
+ let {v,faces,roof}=geometry(job),ext=['','obj','xml','json'][i]
+ let data=i===1?'# SummitSketch, feet, Z up\n'+v.map(p=>'v '+p.join(' ')).concat([...faces,...roof].map(f=>'f '+f.map(x=>x+1).join(' '))).join('\n'):i===2?sketch(job):JSON.stringify({units:'ft',job,quantities:calc(job),mesh:{v,faces,roof}},null,2)
+ if(bridge)return bridge.postMessage({action:ext,text:data})
+ let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data]));a.download='SummitSketch.'+ext;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+}
+start()
+</script></html>

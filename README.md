@@ -1,1 +1,1 @@
-# SummitSketch-iOS
+# SummitSketch

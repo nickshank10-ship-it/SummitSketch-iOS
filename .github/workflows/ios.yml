@@ -1,0 +1,29 @@
+name: iOS beta
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: macos-15
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -eo pipefail
+          brew list xcodegen || brew install xcodegen
+          swift icon.swift
+          xcodegen generate
+          xcodebuild -scheme SummitSketch -destination 'generic/platform=iOS' -configuration Release CODE_SIGNING_ALLOWED=NO build | tee build.log | grep -E 'error:|warning:|BUILD '
+      - name: Check signing configuration
+        env:
+          KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          if [[ -z "$KEY" || -z "$ID" || -z "$ISSUER" ]]; then
+            echo "::warning::Unsigned build only. App Store Connect signing credentials missing."
+            exit 0
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/main ]]; then
+            bash beta.sh
+          fi

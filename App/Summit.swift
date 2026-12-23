@@ -4,7 +4,7 @@ import StoreKit
 import RealityKit
 
 @main struct SummitApp: App {
-    var body: some Scene { WindowGroup { FieldView() } }
+    var body: some SwiftUI.Scene { WindowGroup { FieldView() } }
 }
 struct FieldView: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> FieldController { FieldController() }

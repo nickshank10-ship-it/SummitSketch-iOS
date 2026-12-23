@@ -11,6 +11,7 @@ jobs:
       - run: node tests/math.cjs
       - run: |
           set -eo pipefail
+          export HOMEBREW_NO_AUTO_UPDATE=1
           brew list xcodegen || brew install xcodegen
           swift icon.swift
           xcodegen generate

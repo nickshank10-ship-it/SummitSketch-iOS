@@ -9,12 +9,12 @@
 const $=id=>document.getElementById(id),views=['Front','Front right','Right','Right rear','Rear','Rear left','Left','Left front'],bridge=window.webkit?.messageHandlers?.field
 let tab=1,angle=.63,photos={},points=[],selected=0,target='w',reference=0,db,job={name:'Sample • Cedar Ridge',w:46,d:30,h:10,p:6,o:1,waste:10,open:135,hip:false,source:'',demo:true,log:[]}
 const note=t=>$('status').textContent=t, fmt=n=>Number(n.toFixed(2)).toLocaleString('en-US',{maximumFractionDigits:2}),esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
-function save(){if(db){let tx=db.transaction('draft','readwrite');tx.objectStore('draft').put({job,photos},1);tx.onabort=()=>note('Storage full. Export before leaving.')}}
+function save(){if(db){document.body.dataset.saved='pending';let tx=db.transaction('draft','readwrite');tx.objectStore('draft').put({job,photos},1);tx.oncomplete=()=>document.body.dataset.saved='yes';tx.onabort=()=>note('Storage full. Export before leaving.')}}
 function start(){
  render()
  try{let req=indexedDB.open('SummitField',1)
  req.onupgradeneeded=()=>req.result.createObjectStore('draft')
- req.onsuccess=()=>{db=req.result;let r=db.transaction('draft').objectStore('draft').get(1);r.onsuccess=()=>{if(r.result){({job,photos}=r.result);render()}}}
+ req.onsuccess=()=>{db=req.result;let r=db.transaction('draft').objectStore('draft').get(1);r.onsuccess=()=>{if(r.result){({job,photos}=r.result);render()}document.body.dataset.loaded='yes'}}
  req.onerror=()=>note('Session only · storage unavailable')
  }catch{note('Session only · storage unavailable')}
 }

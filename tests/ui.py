@@ -18,8 +18,11 @@ with sync_playwright() as pw:
  for x,y in [(10,15),(60,15),(20,40),(260,40),(260,200)]:p.locator('#trace').click(position={'x':x,'y':y})
  p.get_by_text('Apply',exact=True).click()
  assert 'Within 5%' in p.inner_text('body')
+ p.wait_for_function("document.body.dataset.saved==='yes'")
  p.reload()
+ p.wait_for_function("document.body.dataset.loaded==='yes'")
  p.get_by_text('Report',exact=True).click()
+ print(p.inner_text('body'),errors,flush=True)
  p.wait_for_selector('text=Within 5%')
  assert not errors, errors
  print('Mobile UI, synthetic scale trace and persistence passed')

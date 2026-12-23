@@ -19,7 +19,7 @@ function start(){
  }catch{note('Session only · storage unavailable')}
 }
 function resetJob(){job={name:'',w:0,d:0,h:0,p:0,o:0,waste:0,open:0,hip:false,source:'',demo:false,log:[]};photos={};selected=0;points=[];save();go(0)}
-function go(i){tab=i;points=[];note('');render();scrollTo(0,0)}
+function go(i){tab=i;clearScale();note('');render();scrollTo(0,0)}
 function change(k,v){job[k]=v;save();render()}
 function field(k,title){return '<label>'+title+'<input type=number min=0 step=any inputmode=decimal value="'+job[k]+'" onchange="change(\''+k+'\',Math.min(10000,Math.max(0,+this.value||0)))"></label>'}
 function pick(i,title,multi=false){return '<label class=pick>'+(photos[i]?'<img class=shot src="'+photos[i]+'">':'')+title+'<input type=file accept="image/*" '+(multi?'multiple':'')+' onchange="upload('+i+',this.files)"></label>'}
@@ -29,7 +29,7 @@ async function upload(i,files){
  let c=document.createElement('canvas'),scale=Math.min(1,1920/Math.max(img.width,img.height));c.width=img.width*scale;c.height=img.height*scale;c.getContext('2d').drawImage(img,0,0,c.width,c.height)
  let key=i===9?Math.max(8,...Object.keys(photos).map(Number))+1:i
  photos[key]=c.toDataURL('image/jpeg',.87);if(i===8)delete job.sat
- }points=[];save();render()}catch{note('Image could not be read. Try JPEG.')}
+ }clearScale();save();render()}catch{note('Image could not be read. Try JPEG.')}
 }
 function mesh(){if(!bridge)return note('Photo reconstruction requires the iOS build.');note('Preparing photos…');bridge.postMessage({action:'mesh',images:Object.keys(photos).filter(i=>i!=8).map(i=>photos[i].split(',')[1])})}
 // Port of Roof Measure Pro pitchFactor and sectionArea
@@ -86,23 +86,89 @@ function render(){
  if($('model')){draw();let prev;$('model').onpointerdown=e=>{prev=e.clientX;e.target.setPointerCapture(e.pointerId)};$('model').onpointermove=e=>{if(e.target.hasPointerCapture(e.pointerId)){angle+=(e.clientX-prev)/90;prev=e.clientX;draw()}}}
  if($('trace'))setupTrace()
 }
+// Fit a normalized image-to-wall homography from a measured rectangle.
+// Limit extrapolation and reject tiny, reversed or nearly edge-on references.
+function wallTrace(pts,width,height,mode){
+ const count=['p','open'].includes(mode)?3:2
+ if(pts.length!==4+count||![width,height].every(v=>Number.isFinite(v)&&v>0&&v<=1000)
+    ||pts.some(p=>!p.every(Number.isFinite)))return
+ const corners=pts.slice(0,4),origin=corners[0]
+ const scale=Math.max(...corners.map(p=>dist(p,origin)))
+ for(let i=0;i<4;i++){
+  const a=corners[i],b=corners[(i+1)%4],c=corners[(i+2)%4]
+  const cross=(b[0]-a[0])*(c[1]-b[1])-(b[1]-a[1])*(c[0]-b[0])
+  if(dist(a,b)<32||cross<.15*dist(a,b)*dist(b,c))return
+ }
+ const normalized=pts.map(([x,y])=>[(x-origin[0])/scale,(y-origin[1])/scale])
+ const rows=[]
+ normalized.slice(0,4).forEach(([x,y],i)=>{
+  const u=[0,1,1,0][i],v=[0,0,1,1][i]
+  rows.push([x,y,1,0,0,0,-u*x,-u*y,u],[0,0,0,x,y,1,-v*x,-v*y,v])
+ })
+ for(let i=0;i<8;i++){
+  let pivot=i
+  for(let j=i+1;j<8;j++)if(Math.abs(rows[j][i])>Math.abs(rows[pivot][i]))pivot=j
+  if(Math.abs(rows[pivot][i])<1e-8)return
+  const divisor=rows[pivot][i]
+  const row=rows[pivot].map(z=>z/divisor)
+  rows[pivot]=rows[i];rows[i]=row
+  for(let j=0;j<8;j++)if(j!==i){
+   const f=rows[j][i]
+   rows[j]=rows[j].map((z,k)=>z-f*row[k])
+  }
+ }
+ const [a,b,c,d,e,f,g,h]=rows.map(row=>row[8])
+ const world=[]
+ for(const [x,y] of normalized){
+  const z=g*x+h*y+1
+  if(z<.1||z>10)return
+  const u=(a*x+b*y+c)/z,v=(d*x+e*y+f)/z
+  if(!Number.isFinite(u+v)||Math.max(Math.abs(u-.5),Math.abs(v-.5))>4.5)return
+  world.push([u*width,v*height])
+ }
+ const [A,B,C]=world.slice(4),length=dist(A,B)
+ if(length<.05||dist(pts[4],pts[5])<8)return
+ if(mode==='p'){
+  const dx=B[0]-A[0],dy=B[1]-A[1]
+  if(Math.abs(dy)>.05*length||Math.abs(C[0]-(A[0]+B[0])/2)>.05*length||C[1]>=Math.min(A[1],B[1]))return
+  return 24*Math.abs(dx*(C[1]-A[1])-dy*(C[0]-A[0]))/length**2
+ }
+ if(mode==='open'){
+  const side=dist(B,C)
+  if(side<.05||dist(pts[5],pts[6])<8||Math.abs((A[0]-B[0])*(C[0]-B[0])+(A[1]-B[1])*(C[1]-B[1]))>.1*length*side)return
+  return length*side
+ }
+ return length
+}
+
+let plane=false,refHeight=0
+function clearScale(){points=[];reference=0;refHeight=0}
 function tracePanel(sat){
  if(!sat&&selected===8)selected=0
  let choices=views.map((v,i)=>photos[i]?'<option value="'+i+'" '+(selected==i?'selected':'')+'>'+v+'</option>':'').join('')
  if(!sat&&!choices)return '<button onclick="go(0)">Add photos to measure →</button>'
  if(!sat&&!photos[selected])selected=views.findIndex((_,i)=>photos[i])
  if(!photos[selected])return ''
- return '<section><h3>Measure from image</h3>'+(sat?'':'<select aria-label="View" onchange="selected=+this.value;points=[];render()">'+choices+'</select><select aria-label="Dimension" onchange="target=this.value;points=[];render()">'+Object.entries({w:'Front width',d:'Side depth',h:'Wall height',p:'Pitch from gable end',open:'Add rectangular opening'}).map(([k,v])=>'<option value="'+k+'" '+(k===target?'selected':'')+'>'+v+'</option>').join('')+'</select><p>Use a straight-on image. Reference and measured edge must be in the same plane. Perspective can bias results.</p>')+(!sat&&target==='p'?'<p>Tap one eave end, opposite eave end and centered ridge peak on a symmetric gable.</p>':'<label>Known '+(sat?'scale bar':'reference')+' length · ft<input type=number min=0 step=any value="'+reference+'" onchange="reference=+this.value"></label><p>Tap both ends of the reference, then '+(sat?'three consecutive outer roof corners, front edge first.':target==='open'?'three consecutive corners of the opening.':'both ends of the target edge.')+'</p>')+'<canvas id=trace></canvas><div class=row><button onclick="points.pop();setupTrace()">Undo</button><span id=step></span><button class=primary onclick="applyTrace()">Apply</button></div></section>'
+ const corrected=!sat&&plane
+ const measurement=target==='open'?'three consecutive corners of the opening':target==='p'?'both ends of the horizontal gable base and then its centered peak':'both ends of the target edge'
+ const options=Object.entries({w:'Front width',d:'Side depth',h:'Wall height',p:'Pitch from gable end',open:'Add rectangular opening'}).map(([k,v])=>'<option value="'+k+'" '+(k===target?'selected':'')+'>'+v+'</option>').join('')
+ const controls=sat?'':'<select aria-label="View" onchange="selected=+this.value;clearScale();render()">'+choices+'</select><select aria-label="Dimension" onchange="target=this.value;points=[];render()">'+options+'</select><select aria-label="Calibration" onchange="plane=this.selectedIndex===1;clearScale();render()"><option>Straight-on · known length</option><option '+(plane?'selected':'')+'>Angled · measured rectangle</option></select>'
+ let guide
+ if(corrected){
+  guide='<p>Use one flat wall. Choose a large measured rectangle with level top and vertical sides. Tap top left, top right, bottom right, bottom left. Then tap '+measurement+' on that same plane. Avoid projecting eaves or recessed windows.</p><div class=grid><label>Reference width · ft<input type=number step=any min=0 value="'+reference+'" onchange="reference=+this.value"></label><label>Reference height · ft<input type=number step=any min=0 value="'+refHeight+'" onchange="refHeight=+this.value"></label></div>'
+ }else if(!sat&&target==='p')guide='<p>Face the gable straight on. Tap '+measurement+'.</p>'
+ else guide='<label>Known '+(sat?'scale bar':'reference')+' length · ft<input type=number min=0 step=any value="'+reference+'" onchange="reference=+this.value"></label><p>Tap both ends of the reference, then '+(sat?'three consecutive outer roof corners, front edge first':measurement+'. Use a straight-on view and keep all points in the same plane')+'.</p>'
+ return '<section><h3>Measure from image</h3>'+controls+guide+'<canvas id=trace></canvas><div class=row><button onclick="points.pop();setupTrace()">Undo</button><span id=step></span><button class=primary onclick="applyTrace()">Apply</button></div></section>'
 }
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])
 function setupTrace(){
- let c=$('trace'),im=new Image(),sat=tab===2,n=sat||target==='open'?5:target==='p'?3:4
+ let c=$('trace'),im=new Image(),sat=tab===2,corrected=!sat&&plane,n=corrected?(['open','p'].includes(target)?7:6):sat||target==='open'?5:target==='p'?3:4
  im.onload=()=>{
  let g=c.getContext('2d');c.width=im.width;c.height=im.height
  function refresh(){
  g.drawImage(im,0,0);let unit=c.width/c.clientWidth;g.lineWidth=3*unit
- points.forEach(([x,y],i)=>{g.strokeStyle=g.fillStyle=i<2?'#ffbc38':'#25f7d7';g.beginPath();g.arc(x,y,5*unit,0,Math.PI*2);g.fill()
- if(i&&(i!==2||(!sat&&target==='p'))){g.beginPath();g.moveTo(...points[i-1]);g.lineTo(x,y);g.stroke()}})
+ points.forEach(([x,y],i)=>{g.strokeStyle=g.fillStyle=i<(corrected?4:2)?'#ffbc38':'#25f7d7';g.beginPath();g.arc(x,y,5*unit,0,Math.PI*2);g.fill()
+ if(i&&(corrected?i!==4:(i!==2||(!sat&&target==='p')))){g.beginPath();g.moveTo(...points[i-1]);g.lineTo(x,y);if(corrected&&i===3)g.lineTo(...points[0]);g.stroke()}})
  $('step').textContent=points.length+' / '+n+' points'
  }
  c.onclick=e=>{if(points.length>=n)return;let r=c.getBoundingClientRect();points.push([(e.clientX-r.left)*c.width/r.width,(e.clientY-r.top)*c.height/r.height]);refresh()};if(c.isConnected)refresh()
@@ -119,10 +185,16 @@ function readTrace(pts,ref,mode){
  let y=dist(d,e)*f;return mode==='sat'?[x,y]:x*y
 }
 function applyTrace(){
- let v=readTrace(points,reference,tab===2?'sat':target)
+ const corrected=tab===1&&plane
+ let v=corrected?wallTrace(points,reference,refHeight,target):readTrace(points,reference,tab===2?'sat':target)
+ if(corrected&&(!Number.isFinite(v)||v<=0||v>10000||(target==='p'&&v>36)))return note('Check the measured rectangle, corner order and target alignment. Move closer or use a larger reference.')
  if(!v)return note('Check scale, point spacing and square corners.')
+ if(corrected){
+  job.wallReadings??=[]
+  job.wallReadings.push({view:views[selected],imagePixels:[$('trace').width,$('trace').height],referenceFt:[reference,refHeight],points,target,value:v})
+ }
  if(tab===2)job.sat=v
- else{job[target]=Math.round(100*(v+(target==='open'?job.open:0)))/100;job.log.push(views[selected]+' '+target+' '+fmt(v))}
+ else{job[target]=Math.round(100*(v+(target==='open'?job.open:0)))/100;job.log.push(views[selected]+(corrected?' (perspective corrected) ':' ')+target+' '+fmt(v))}
  points=[];save();render();note('Applied · '+(Array.isArray(v)?v.map(fmt).join(' × ')+' ft':fmt(v)))
 }
 function printIt(){if(bridge)bridge.postMessage({action:'print'});else window.print()}

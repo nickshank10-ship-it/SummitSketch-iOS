@@ -26,3 +26,17 @@ with sync_playwright() as pw:
  p.wait_for_selector('text=Within 5%')
  assert not errors, errors
  print('Mobile UI, synthetic scale trace and persistence passed')
+ p.get_by_role('button',name='Capture',exact=True).click()
+ p.locator('input[type=file]').first.set_input_files('/tmp/model.png')
+ p.wait_for_selector('.shot')
+ p.get_by_role('button',name='Model',exact=True).click()
+ p.get_by_label('Calibration').select_option(index=1)
+ p.get_by_label('Reference width').fill('8')
+ p.get_by_label('Reference height').fill('6')
+ for x,y in [(50,50),(150,50),(150,125),(50,125),(50,100),(250,100)]:
+  p.locator('#trace').click(position={'x':x,'y':y})
+ p.get_by_text('Apply',exact=True).click()
+ assert abs(float(p.get_by_label('Front width · ft').input_value())-16)<.1
+ p.get_by_role('button',name='Report',exact=True).click()
+ assert 'perspective corrected' in p.inner_text('body')
+ assert not errors,errors

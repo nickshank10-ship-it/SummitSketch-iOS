@@ -77,3 +77,7 @@ After the unsigned device build, the compile and upload operations run the Relea
 Run python3 -B tests/workflow.py to check configuration and synthetic simulator selection. This check alone cannot prove an iPhone launch, device reconstruction or TestFlight availability.
 
 The SummitSketch Internal group uses manual distribution. After processing, assign the intended internal build to that group in App Store Connect. The status check ignores unrelated groups. Group membership alone does not verify a device installation.
+
+### Satellite trace sensitivity
+
+The comparison and printed report distinguish agreement at the marked points from agreement throughout a conservative two-image-pixel sensitivity range. JSON retains the nominal status and adds satelliteComparison.sensitivity with individual edge intervals in feet and a plan area interval in square feet. Check allInside before treating a nominal match as stable under this assumption. The two-pixel radius is a test scenario, not a measured error rate. These bounds assume the scale length is correct and do not account for parallax, image age, occlusions, roof shape or field measurement error.

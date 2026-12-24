@@ -59,3 +59,38 @@ ctx.clearOutline(ctx.model)
 assert.equal(check(ctx.model).status,'pending')
 assert.equal(ctx.model.source,'')
 console.log(cases+' rotated and scaled perimeter cases passed plus discrepancy, invalid trace, persistence and export checks')
+
+assert.equal(data.satelliteComparison.sensitivity.allInside,false)
+assert.equal(data.satelliteComparison.sensitivity.scaleBarPixels,100)
+const detailed={...base}
+const longer=rect()
+longer[1]=[400,0]
+keep(detailed,longer,40,canvas)
+assert.equal(check(detailed).sensitivity.allInside,true)
+ctx.model=detailed
+vm.runInContext('job=model',ctx)
+assert.match(ctx.satellite(),/All edge and area bounds stay within/)
+keep(detailed,rect(),10,canvas)
+assert.match(ctx.satellite(),/Review trace precision/)
+let seed=27
+const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
+let tested=0
+for(const original of [rect(),longer,uneven]){
+ const ref=original===longer?40:10
+ keep(detailed,original,ref,canvas)
+ const bounds=check(detailed).sensitivity
+ for(let n=0;n<500;n++){
+  const perturbed=original.map(([x,y])=>{
+   const angle=2*Math.PI*random()
+   return [x+2*Math.cos(angle),y+2*Math.sin(angle)]
+  })
+  const m=measure(perturbed,ref)
+  if(m.error)continue
+  function inside(v,b){assert.ok(v>=b.min-1e-8&&v<=b.max+1e-8)}
+  inside(m.areaSqFt,bounds.planSqFt)
+  m.edgeFt.forEach((v,i)=>inside(v,bounds.edgesFt[i]))
+  tested++
+ }
+}
+assert.ok(tested>=1000)
+console.log(tested+' accepted perturbed outlines stayed inside all five sensitivity bounds')

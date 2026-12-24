@@ -376,6 +376,22 @@ function measureOutline(pts,referenceFt){
   return {error:'Check the corners. Angles must be within 5° of square and opposite edges within 5%. Use a straight overhead view of a rectangular roof.'}
  return {widthFt,depthFt,areaSqFt,edgeFt,ftPerPixel,maxAngleErrorDeg,oppositeMismatchPct}
 }
+// Conservative bounds for a two-image-pixel radial displacement per tap.
+// Edge error is at most 2r. Expanding the shoelace sum gives a linear
+// term bounded by r/2 times the sum of neighbor chords, plus 4*r²/2.
+function outlineSensitivity(trace,measured,width,depth){
+ const r=2,bar=dist(...trace.points.slice(0,2)),corners=trace.points.slice(2)
+ const minScale=trace.referenceFt/(bar+2*r),maxScale=trace.referenceFt/(bar-2*r)
+ const areaPixels=measured.areaSqFt/measured.ftPerPixel**2
+ const error=2*r*r+r/2*corners.reduce((sum,_,i)=>sum+dist(corners[(i+3)%4],corners[(i+1)%4]),0)
+ const make=(min,max,expected)=>({min,max,inside:min>=expected*.95&&max<=expected*1.05})
+ const edgesFt=corners.map((p,i)=>{
+  const length=dist(p,corners[(i+1)%4])
+  return make((length-2*r)*minScale,(length+2*r)*maxScale,i%2?depth:width)
+ })
+ const planSqFt=make(Math.max(0,areaPixels-error)*minScale**2,(areaPixels+error)*maxScale**2,width*depth)
+ return {radiusImagePixels:r,scaleBarPixels:bar,edgesFt,planSqFt,allInside:planSqFt.inside&&edgesFt.every(e=>e.inside)}
+}
 function compareOutline(model){
  const t=model.satelliteTrace
  if(!t)return {status:model.sat?'retrace':'pending'}
@@ -389,7 +405,7 @@ function compareOutline(model){
  const swapped=within(measured.widthFt,m.D)&&within(measured.depthFt,m.W)
  const sideMismatch=measured.edgeFt.some((value,i)=>!within(value,i%2?m.D:m.W))
  const status=sideMismatch||!within(measured.areaSqFt,m.W*m.D)?'review':'within'
- return {status,thresholdPct:5,measured,width,depth,planArea,possibleAxisSwap:sideMismatch&&swapped&&(!within(measured.widthFt,m.W)||!within(measured.depthFt,m.D))}
+ return {status,thresholdPct:5,sensitivity:outlineSensitivity(t,measured,m.W,m.D),measured,width,depth,planArea,possibleAxisSwap:sideMismatch&&swapped&&(!within(measured.widthFt,m.W)||!within(measured.depthFt,m.D))}
 }
 function satellite(){
  const result=compareOutline(job)
@@ -398,7 +414,12 @@ function satellite(){
  if(result.status==='incomplete')return 'Complete dimensions first.'
  const delta=x=>(x>0?'+':'')+fmt(x)
  const row=(title,metric,unit)=>'<div class="line">'+title+' · '+fmt(metric.field)+' → '+fmt(metric.aerial)+' '+unit+'<br><b>'+delta(metric.delta)+' '+unit+' ('+delta(metric.percent)+'%)</b></div>'
- return '<b>'+(result.status==='within'?'Within 5% screening tolerance':'Review discrepancy')+'</b>'+
+ const sensitivity=result.sensitivity,range=sensitivity.planSqFt
+ const heading=result.status!=='within'?'Review discrepancy':sensitivity.allInside?'Within 5% screening tolerance':'Review trace precision · Within 5% at marked points only'
+ return '<b>'+heading+'</b>'+
+  '<p>Allowing 2 image pixels of movement per mark gives a conservative plan area range of '+fmt(range.min)+'–'+fmt(range.max)+' ft². '+
+  (sensitivity.allInside?'All edge and area bounds stay within 5%.':'Bounds extend outside 5%. Check the scale and corners using a longer scale bar or higher resolution image.')+
+  ' This checks tap placement only. It assumes an accurate scale and overhead image.</p>'+
   (result.possibleAxisSwap?'<div>Check orientation. The first roof edge should be the front.</div>':'')+
   '<div>Model → satellite</div>'+row('Width',result.width,'ft')+row('Depth',result.depth,'ft')+row('Plan area',result.planArea,'ft²')+
   '<div>All edges in ft · '+result.measured.edgeFt.map(fmt).join(' / ')+'</div><div>All four edges and plan area checked. Pitch and height unchecked.</div><div>'+esc(job.source||'Image source and date missing')+'</div>'

@@ -1,7 +1,7 @@
 # SummitSketch
 Private alpha. Apple app 6851378373. Generate with swift icon.swift and xcodegen generate on macOS. Open SummitSketch.xcodeproj. Test with node tests/math.cjs, node tests/perspective.cjs and Python Playwright with Chromium installed, python tests/ui.py. Open App/index.html directly for the offline interface without RealityKit or StoreKit.
 
-Start a new project before field use. One local draft stored in IndexedDB. Captures are downsampled JPEGs. Fit one rectangular gable or equal pitch hip building. Trace a known length in each face plane on straight-on photos, then target edges. Use a symmetric gable end for pitch. Use a licensed orthorectified satellite image with scale bar and mark front then side roof edges. The 5% comparison is an engineering screen, not an accuracy claim. Check all dimensions independently. No automatic imagery feed, mesh fitting or automatic feature detection yet. Test on real supported devices before relying on reconstruction.
+Start a new project before field use. One local draft stored in IndexedDB. Captures are downsampled JPEGs. Fit one rectangular gable or equal pitch hip building. Trace a known length in each face plane on straight-on photos, then target edges. Use a symmetric gable end for pitch. Use a licensed orthorectified satellite image with scale bar and mark all four corners in sequence, starting along the front roof edge. The 5% comparison is an engineering screen, not an accuracy claim. Check all dimensions independently. No automatic imagery feed, mesh fitting or automatic feature detection yet. Test on real supported devices before relying on reconstruction.
 
 Prior work adapted from Roof Measure Pro and XLS to ESX Converter. Footprint XML is experimental. No native roof records or ESX packaging yet. Validate through authorized Xactimate integration and round-trip in desktop Sketch. Plans preview only, monthly product suffixes field, pro and unlimited. Need App Store Connect product setup, transaction verification and account report metering before sales.
 
@@ -31,3 +31,10 @@ Run node tests/roof.cjs for 216 combinations of shape, pitch and overhang, inclu
 The report and JSON export contain four wall profiles. Coordinates use local feet from each elevation's lower left, viewed from outside. Gable rise is measured at the wall plane. Width and wall height exclude roof overhangs. Opening deductions describe areas only, without assumed locations.
 
 Older projects retain a single unassigned opening deduction. Assign area moves all or part of that deduction to a wall without changing the building total. Editing a wall amount or tracing a new opening changes the total. Select the wall for corner photographs. Per-wall net areas remain pending until the unassigned balance is zero. Invalid wall deductions prevent a report. Run node tests/elevations.cjs for wall outlines, assignment, legacy drafts and export checks.
+
+
+## Satellite comparison
+
+Tap both ends of a scale bar with a known length in feet, then four consecutive roof corners including overhangs. Apply stores the points, image dimensions, scale, and trace timestamp. Reopening Compare restores the applied points. A replacement image clears the prior check and source label. Legacy three-corner traces require a fresh four-corner trace.
+
+Each side and the traced polygon area must be within 5% of the model for the screen to pass. The comparison uses horizontal plan area. Width and depth are opposing-edge averages. Signed changes are relative to model values. A possible front-edge mix-up is flagged without changing the building. This beta requires each side and the reference to span at least 32 image pixels, opposing sides to agree within 5% of their mean and angles within 5 degrees of square. These are screening choices, not measured accuracy. The app cannot check imagery freshness, source authenticity, height or pitch. Run node tests/satellite.cjs for synthetic geometry and data checks.

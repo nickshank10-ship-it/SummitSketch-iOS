@@ -15,7 +15,7 @@ with sync_playwright() as pw:
  p.locator('input[type=file]').set_input_files('/tmp/model.png')
  p.wait_for_selector('#trace')
  p.locator('input[type=number]').fill('10')
- for x,y in [(10,15),(60,15),(20,40),(260,40),(260,200)]:p.locator('#trace').click(position={'x':x,'y':y})
+ for x,y in [(10,15),(60,15),(20,40),(260,40),(260,200),(20,200)]:p.locator('#trace').click(position={'x':x,'y':y})
  p.get_by_text('Apply',exact=True).click()
  assert 'Within 5%' in p.inner_text('body')
  p.wait_for_function("document.body.dataset.saved==='yes'")

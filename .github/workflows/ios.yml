@@ -36,6 +36,7 @@ jobs:
       - run: |
           node tests/math.cjs
           node tests/roof.cjs
+          node tests/satellite.cjs
           node tests/elevations.cjs
           node tests/perspective.cjs
           node tests/capture.cjs

@@ -54,6 +54,7 @@ jobs:
       - name: Sign and upload internal beta
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.operation == 'upload'
         env:
+          OPERATION: ${{ inputs.operation }}
           KEY: ${{ secrets.ASC_PRIVATE_KEY }}
           ID: ${{ secrets.ASC_KEY_ID }}
           ISSUER: ${{ secrets.ASC_ISSUER_ID }}
@@ -83,6 +84,7 @@ jobs:
           node tests/ground.cjs
           node tests/draft.cjs
           python -B tests/archive.py
+          python -B tests/release.py
           bash -n beta.sh
           python -m pip install playwright PyYAML
           python -B tests/workflow.py

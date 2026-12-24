@@ -248,14 +248,36 @@ function assignFromTotal(){
  if(!allocateOpening(job,+$('destWall').value,+$('moveArea').value))return note('Check the amount available and the wall area.')
  save();render();note('Opening assigned. Total deduction unchanged.')
 }
+function tracedArea(model,i){
+ return cents((model.openingItems??[]).reduce((sum,row)=>sum+(row.wall===wallNames[i]?row.areaSqFt:0),0))
+}
+function setManualArea(model,i,value){
+ return Number.isFinite(value)&&value>=0&&setDeduction(model,i,value+tracedArea(model,i))
+}
+function removeOpening(model,index){
+ const row=model.openingItems?.[index]
+ if(!row||!Number.isInteger(index))return false
+ const i=wallNames.indexOf(row.wall)
+ if(!setDeduction(model,i,cents(model.byWall?.[i]-row.areaSqFt)))return false
+ model.openingItems.splice(index,1)
+ model.log.push('Removed '+row.wall+' opening · '+fmt(row.areaSqFt)+' ft² from '+row.view+' photo')
+ return true
+}
+function openingList(model,edit){
+ if(!model.openingItems?.length)return ''
+ return '<h4>Active photo deductions</h4>'+model.openingItems.map((row,index)=>
+  '<p><b>'+esc(row.wall)+' · '+row.edgesFt.map(x=>x.toFixed(2)).join(' × ')+' ft · '+row.areaSqFt.toFixed(2)+' ft²</b><br>'+esc(row.view)+' photo · '+(row.corrected?'Perspective corrected':'Straight-on')+
+  (edit?'<button class=hide onclick="if(removeOpening(job,'+index+')){save();render()}">Remove deduction</button>':'')+'</p>'
+ ).join('')
+}
 function openingEditor(model){
  const schedule=elevationSchedule(model)
  const fields=[...wallNames,'Unassigned'].map((side,i)=>{
-  const amount=i===4?schedule.unassignedSqFt:schedule.walls[i].openingsSqFt
-  return '<label>'+side+' openings · ft²<input type=number step=any min=0 inputmode=decimal value="'+amount+'" onchange="if(setDeduction(job,'+i+',+this.value))save();render()"></label>'
+  const amount=i===4?schedule.unassignedSqFt:cents(schedule.walls[i].openingsSqFt-tracedArea(model,i))
+  return '<label>'+side+' openings · ft²<input type=number step=any min=0 inputmode=decimal value="'+amount+'" onchange="if(setManualArea(job,'+i+',+this.value))save();render()"></label>'
  }).join('')
  const transfer=schedule.unassignedSqFt>0?'<div class=hide><p>Assign existing openings without changing the total</p><div class=grid><label>Move area · ft²<input id=moveArea type=number min=0 step=any value="'+schedule.unassignedSqFt+'"></label><label>To elevation<select id=destWall>'+wallNames.map((name,i)=>'<option value="'+i+'">'+name+'</option>').join('')+'</select></label></div><button onclick="assignFromTotal()">Assign area</button></div>':''
- return '<section><h3>Windows and doors</h3><p>Enter each deduction once. Use Assign area to move unassigned deductions to a wall. Photo traces add to the chosen wall.</p><div class=grid>'+fields+'</div><p>Total openings · '+fmt(model.open)+' ft²</p>'+transfer+(schedule.error?'<div class=warn>'+schedule.error+'</div>':'')+'</section>'
+ return '<section><h3>Windows and doors</h3><p>Enter only openings missing from the photo list. These fields include older, unitemized deductions. Assign area moves an existing deduction to a wall.</p>'+openingList(model,true)+'<div class=grid>'+fields+'</div><p>Total openings · '+fmt(model.open)+' ft²</p>'+transfer+(schedule.error?'<div class=warn>'+schedule.error+'</div>':'')+'</section>'
 }
 function wallReport(model){
  const s=elevationSchedule(model)
@@ -266,7 +288,7 @@ function wallReport(model){
   const line=f.riseFt?'<line x1="'+(150-f.widthFt*scale/2)+'" x2="'+(150+f.widthFt*scale/2)+'" y1="'+base+'" y2="'+base+'" stroke="#487985" stroke-dasharray="5 4"/>':''
   return '<div class=wallcard><b>'+f.name+'</b><svg viewBox="0 0 300 178" width="100%" role="img" aria-label="'+f.name+' wall outline"><polygon points="'+points+'" fill="#d5f4ee" stroke="#134457" stroke-width="2"/>'+line+'<text x="150" y="168" text-anchor="middle" font-size="17" fill="#143748">'+fmt(f.widthFt)+' ft</text></svg><div>Height · '+fmt(f.heightFt)+' ft'+(f.riseFt?' &nbsp; Peak · '+fmt(f.peakFt)+' ft':'')+'</div><div>Gross · '+fmt(f.grossSqFt)+' ft²</div><div>Openings · '+fmt(f.openingsSqFt)+' ft²</div><b>'+(f.netSqFt===null?'Net pending':'Net · '+fmt(f.netSqFt)+' ft²')+'</b></div>'
  }).join('')
- return '<section class=elevations><span class=tag>Exterior elevations</span><p>Wall outlines exclude roof overhangs. Opening locations are not shown.</p>'+(s.unassignedSqFt?'<p class=warn>'+fmt(s.unassignedSqFt)+' ft² of openings remain unassigned. The building total includes this deduction.</p>':'')+'<div class=wallgrid>'+cards+'</div><p>Gross '+fmt(s.grossSqFt)+' ft² − openings '+fmt(s.openingsSqFt)+' ft²</p><b>Net exterior · '+fmt(s.netSqFt)+' ft²</b></section>'
+ return '<section class=elevations><span class=tag>Exterior elevations</span><p>Wall outlines exclude roof overhangs. Opening locations are not shown.</p>'+(s.unassignedSqFt?'<p class=warn>'+fmt(s.unassignedSqFt)+' ft² of openings remain unassigned. The building total includes this deduction.</p>':'')+'<div class=wallgrid>'+cards+'</div><p>Gross '+fmt(s.grossSqFt)+' ft² − openings '+fmt(s.openingsSqFt)+' ft²</p><b>Net exterior · '+fmt(s.netSqFt)+' ft²</b>'+openingList(model,false)+'</section>'
 }
 
 function calc(model){
@@ -470,7 +492,7 @@ function render(){
 }
 // Fit a normalized image-to-wall homography from a measured rectangle.
 // Limit extrapolation and reject tiny, reversed or nearly edge-on references.
-function wallTrace(pts,width,height,mode){
+function wallTrace(pts,width,height,mode,edges=[]){
  const count=['p','open'].includes(mode)?3:2
  if(pts.length!==4+count||![width,height].every(v=>Number.isFinite(v)&&v>0&&v<=1000)
     ||pts.some(p=>!p.every(Number.isFinite)))return
@@ -518,6 +540,7 @@ function wallTrace(pts,width,height,mode){
  if(mode==='open'){
   const side=dist(B,C)
   if(side<.05||dist(pts[5],pts[6])<8||Math.abs((A[0]-B[0])*(C[0]-B[0])+(A[1]-B[1])*(C[1]-B[1]))>.1*length*side)return
+  edges.push(length,side)
   return length*side
  }
  return length
@@ -576,7 +599,7 @@ function straightPitch(pts){
  const pitch=24*rise/span
  if(Number.isFinite(pitch)&&pitch>0&&pitch<=36+1e-10)return Math.min(36,pitch)
 }
-function readTrace(pts,ref,mode){
+function readTrace(pts,ref,mode,edges=[]){
  if(mode==='p')return straightPitch(pts)
  let [a,b,c,d,e]=pts
  if(!c||dist(a,b)<10)return
@@ -584,7 +607,7 @@ function readTrace(pts,ref,mode){
  let f=ref/dist(a,b),x=dist(c,d)*f
  if(mode!=='open')return x
  if(!e||dist(d,e)<5||Math.abs((c[0]-d[0])*(e[0]-d[0])+(c[1]-d[1])*(e[1]-d[1]))>0.18*dist(c,d)*dist(d,e))return
- let y=dist(d,e)*f;return x*y
+ let y=dist(d,e)*f;edges.push(x,y);return x*y
 }
 const dimensionNames={w:'Width',d:'Depth',h:'Wall height',p:'Pitch'}
 function groundChecks(model,images){
@@ -640,14 +663,15 @@ function applyTrace(){
  const corrected=tab===1&&plane
  const outline=tab===2?measureOutline(points,reference):null
  if(outline?.error)return note(outline.error)
- let v=outline?[outline.widthFt,outline.depthFt]:corrected?wallTrace(points,reference,refHeight,target):readTrace(points,reference,target)
+ const edgesFt=[]
+ let v=outline?[outline.widthFt,outline.depthFt]:corrected?wallTrace(points,reference,refHeight,target,edgesFt):readTrace(points,reference,target,edgesFt)
  if(corrected&&(!Number.isFinite(v)||v<=0||v>10000||(target==='p'&&v>36)))return note('Check the measured rectangle, corner order and target alignment. Move closer or use a larger reference.')
  if(!v&&tab===1&&target==='p')return note('Mark two nearly level eaves and the centered peak above them. Use a larger photo or angled calibration.')
  if(!v)return note('Check scale, point spacing and square corners.')
  const opening=tab!==2&&target==='open'
  if(tab!==2&&!opening&&(!Number.isFinite(v)||cents(v)<=0||v>(target==='p'?36:10000)))return note('Check the scale and measured dimension.')
  const side=opening?$('deductWall').value:''
- if(opening&&side==='')return note('Choose the elevation containing this opening.')
+ if(opening&&!/^[0-3]$/.test(side))return note('Choose the elevation containing this opening.')
  if(opening&&(!Number.isFinite(v)||cents(v)<=0))return note('Check the opening dimensions.')
  if(corrected){
   job.wallReadings??=[]
@@ -656,7 +680,10 @@ function applyTrace(){
  if(tab===2)rememberOutline(job,points,reference,$('trace'))
  else if(opening){
   const i=+side
-  setDeduction(job,i,(job.byWall?.[i]??0)+v)
+  const areaSqFt=cents(v)
+  if(!setDeduction(job,i,(job.byWall?.[i]??0)+areaSqFt))return note('Review wall deductions.')
+  job.openingItems??=[]
+  job.openingItems.push({wall:wallNames[i],view:views[selected],edgesFt,areaSqFt,corrected})
   job.log.push(views[selected]+' photo · '+wallNames[i]+' opening '+fmt(v)+' ft²')
  }
  else{

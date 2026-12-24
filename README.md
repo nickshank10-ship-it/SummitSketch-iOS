@@ -69,3 +69,9 @@ The **upload** operation repeats the lookup and checks the resolved Xcode Releas
 ### Comparing ground measurements
 
 Width, depth, wall height and pitch use the latest trace per distinct ground photo. When the largest reading exceeds the smallest by more than 5%, the model keeps its previous value. Remeasure the suspect view or enter the field value manually. The model and printable report show the disagreement until the readings agree or the suspect photo is replaced. Replacing a photo discards its active comparison values and preserves the model and historical log. JSON includes groundComparison. The 5% threshold is a review aid and does not certify accuracy. Older drafts start comparison tracking with their next trace.
+
+### iPhone launch check
+
+After the unsigned device build, the compile and upload operations run the Release UI test on a fresh GitHub-hosted iPhone simulator. The test opens the bundled WebKit interface, checks the sample model, capture, satellite comparison, report and plans, then returns to the model. The Apple price button is checked for presence only. No purchase, camera or Apple account is required. The test assumes the default sample draft on a fresh simulator. A missing simulator or failed test stops the job before the step that receives Apple signing credentials.
+
+Run python3 -B tests/workflow.py to check configuration and synthetic simulator selection. This check alone cannot prove an iPhone launch, device reconstruction or TestFlight availability.

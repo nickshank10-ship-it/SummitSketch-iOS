@@ -35,7 +35,7 @@ jobs:
   compile:
     needs: interface
     runs-on: macos-15
-    timeout-minutes: 18
+    timeout-minutes: 28
     steps:
       - uses: actions/checkout@v6
       - run: |
@@ -45,6 +45,12 @@ jobs:
           swift icon.swift
           xcodegen generate
           xcodebuild -scheme SummitSketch -destination 'generic/platform=iOS' -configuration Release CODE_SIGNING_ALLOWED=NO build | tee build.log | grep -E 'error:|warning:|BUILD '
+      - name: Launch SummitSketch on an iPhone simulator
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          device=$(xcrun simctl list devices available --json | python3 tests/simulator.py)
+          xcodebuild test -scheme SummitSketch -configuration Release -destination "platform=iOS Simulator,id=$device" -parallel-testing-enabled NO -only-testing:SummitSketchUITests/LaunchTests/testBundledMeasurementInterface
       - name: Sign and upload internal beta
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.operation == 'upload'
         env:

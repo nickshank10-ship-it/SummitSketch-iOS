@@ -25,3 +25,26 @@ assert beta.index('node testflight.cjs access') < beta.index('verify_archive.py 
 result=subprocess.run([shutil.which('node'),'testflight.cjs','access'],env=dict(env,ID='fixture',ISSUER='fixture'),capture_output=True)
 assert result.returncode==1 and b'FAKE_CANARY' not in result.stderr+result.stdout
 print('Read-only access isolation and pre-provisioning order passed')
+
+from simulator import destination
+runtime='com.apple.CoreSimulator.SimRuntime.iOS-'
+phone=dict(name='iPhone 16', isAvailable=True, udid='abcdef12-3456-7890-abcd-123456789012')
+new=dict(phone, udid='11111111-2222-3333-4444-555555555555')
+excluded={runtime+'16-4':[phone],runtime+'26-3':[dict(phone,isAvailable=False),dict(phone,name='iPad Pro'),dict(phone,udid='bad')], 'com.apple.CoreSimulator.SimRuntime.tvOS-26-1':[phone]}
+try:
+    destination(excluded)
+except SystemExit:
+    pass
+else:
+    raise AssertionError('Selected unsuitable simulator')
+assert destination({**excluded,runtime+'18-4':[phone],runtime+'26-2':[new]})==new['udid']
+smoke=jobs['compile']['steps'][-2]
+assert 'if' not in smoke and 'continue-on-error' not in smoke and 'env' not in smoke
+assert 'xcodebuild test' in smoke['run'] and 'platform=iOS Simulator' in smoke['run']
+project=yaml.safe_load(Path('project.yml').read_text())['targets']
+assert project['SummitSketch']['scheme']['testTargets']==['SummitSketchUITests']
+assert project['SummitSketchUITests']['type']=='bundle.ui-testing'
+assert project['SummitSketchUITests']['settings']['base']['TEST_TARGET_NAME']=='SummitSketch'
+assert 'SummitSketchUITests/LaunchTests/testBundledMeasurementInterface' in smoke['run']
+assert 'func testBundledMeasurementInterface()' in Path('UITests/LaunchTests.swift').read_text()
+print('Simulator selection, UI test wiring and required pre-upload gate passed')

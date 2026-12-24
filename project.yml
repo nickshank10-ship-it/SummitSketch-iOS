@@ -22,3 +22,18 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     scheme:
       gatherCoverageData: false
+      testTargets:
+        - SummitSketchUITests
+  SummitSketchUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources: [UITests]
+    dependencies:
+      - target: SummitSketch
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nickshank.summitsketch.uitests
+        TEST_TARGET_NAME: SummitSketch
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.0"

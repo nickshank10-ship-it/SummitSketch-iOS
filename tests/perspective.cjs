@@ -37,3 +37,40 @@ vm.runInContext(`
  if(tracePanel(true).includes('Reference height'))throw Error('Satellite mode leaked calibration')
 `,context)
 console.log(checks+' projection checks and 2 interface checks passed')
+const pitch=pts=>context.readTrace(pts,0,'p')
+let pitches=0
+for(const deg of [-5,-2,0,2,5])for(const span of [240,480,960])for(const rise of [1,3,6,9,12,18,36]){
+ const rad=deg*Math.PI/180
+ const image=(x,y)=>[1200+Math.cos(rad)*x-Math.sin(rad)*y,1800+Math.sin(rad)*x+Math.cos(rad)*y]
+ const a=image(0,0),b=image(span,0),top=image(span/2,-rise*span/24)
+ for(const pts of [[a,b,top],[b,a,top]]){
+  // A low gable can appear lower than one eave under camera roll.
+  if(top[1]>=Math.min(a[1],b[1]))assert.equal(pitch(pts),undefined)
+  else close(pitch(pts),rise)
+  pitches++
+ }
+}
+for(const bad of [
+ [[0,0],[40,0],[20,10]],[[0,100],[200,100],[50,50]],
+ [[0,0],[100,30],[50,-20]],[[0,100],[30,100],[15,80]],
+ [[0,100],[200,100],[100,94]],[[0,200],[100,200],[50,0]],
+ [[0,100],[100,100],[50,NaN]],[[0,100],[100,100]]
+])assert.equal(pitch(bad),undefined)
+context.document={getElementById:()=>({})}
+vm.runInContext(`
+ render=()=>{};tab=1;plane=false;target='p';selected=0
+ points=[[0,100],[200,100],[100,25]];applyTrace()
+ if(job.p!==9||job.pitchTraces.length!==1)throw Error('Valid pitch lost')
+ points=[[0,100],[200,100],[100,150]];applyTrace()
+ if(job.p!==9||job.pitchTraces.length!==1)throw Error('Invalid pitch accepted')
+ change('hip',true)
+ if(job.p!==0||job.ground.p||tracePanel(false).includes('Pitch from gable end'))throw Error('Stale hip pitch')
+ target='p';points=[[0,100],[200,100],[100,25]];applyTrace()
+ if(job.p!==0)throw Error('Gable pitch applied to hip')
+`,context)
+console.log(pitches+' gable rotation and order cases plus 8 invalid traces and roof change passed')
+vm.runInContext(`
+ change('hip',false);target='p';points=[[0,100],[200,100],[100,25]];applyTrace()
+ change('p',7);change('hip',true)
+ if(job.p!==7||job.ground.p)throw Error('Manual pitch lost')
+`,context)

@@ -12,7 +12,7 @@ const make=(type,id,attributes)=>({type,id,attributes})
 const links=[make('apps','6851378373',{bundleId:'com.nickshank.summitsketch'}),
  make('preReleaseVersions','pr',{platform:'IOS',version:'0.1.0'}),
  make('buildBetaDetails','detail',{internalBuildState:'IN_BETA_TESTING'}),
- make('betaGroups','group',{isInternalGroup:true})]
+ make('betaGroups','5de65d4f-51b0-4266-9534-505a8180b3f9',{isInternalGroup:true})]
 const attributes={version:'42',expired:false,expirationDate:'2027-01-20T00:00:00Z',processingState:'VALID',buildAudienceType:'INTERNAL_ONLY'}
 const relationships={}
 ;['app','preReleaseVersion','buildBetaDetail','betaGroups'].forEach((key,i)=>{
@@ -32,7 +32,7 @@ async function check(expected,mutate=()=>{},testers=[{type:'betaTesters',id:'tes
    assert.equal(params['filter[version]'],'42')
    return response
   }
-  assert.equal(path,'betaGroups/group/relationships/betaTesters')
+  assert.equal(path,'betaGroups/5de65d4f-51b0-4266-9534-505a8180b3f9/relationships/betaTesters')
   assert.equal(params.limit,'1')
   return {data:testers}
  }
@@ -45,6 +45,14 @@ async function test(){
  for(const data of [null,[],{...links[0],id:"other"},{...links[0],type:"other"},{...links[0],attributes:{bundleId:"other"}}])await assert.rejects(verifyAccess(async()=>({data})),/app mismatch/)
  console.log("App lookup and five mismatched responses tested")
  await check('ASSIGNED')
+ await check('NO_GROUP',r=>{
+  r.included[3].id='other-internal'
+  r.data[0].relationships.betaGroups.data[0].id='other-internal'
+ })
+ await check('ASSIGNED',r=>{
+  r.included.push(make('betaGroups','other-internal',{isInternalGroup:true}))
+  r.data[0].relationships.betaGroups.data.unshift({type:'betaGroups',id:'other-internal'})
+ })
  await check('EMPTY',()=>{},[])
  await check('WAITING',r=>r.data=[])
  await check('UNKNOWN',r=>r.data.push(r.data[0]))

@@ -3,6 +3,7 @@
 const {sign,createPrivateKey}=require('node:crypto')
 const {setTimeout:wait}=require('node:timers/promises')
 const APP='6851378373', BUNDLE='com.nickshank.summitsketch'
+const INTERNAL_GROUP='5de65d4f-51b0-4266-9534-505a8180b3f9'
 const endpoint='https://api.appstoreconnect.apple.com/v1/'
 const validNumber=x=>typeof x==='string'&&/^[1-9][0-9]{0,11}$/.test(x)
 const safeId=x=>typeof x==='string'&&/^[a-zA-Z0-9-]{1,100}$/.test(x)
@@ -39,9 +40,9 @@ const messages={
  UNKNOWN:'Apple returned incomplete or ambiguous build data.',
  COMPLIANCE:'Apple needs export compliance review or information.',
  READY:'The build is ready for internal testing but is not in testing.',
- NO_GROUP:'No internal group assignment was confirmed for this build.',
+ NO_GROUP:'This build is not confirmed in SummitSketch Internal. Check manual build assignment.',
  EMPTY:'No tester was found in the linked internal groups.',
- ASSIGNED:'Apple reports internal testing and a linked internal group with a tester. A device installation has not been verified.'
+ ASSIGNED:'Apple reports internal testing and a tester in the linked SummitSketch Internal group. A device installation has not been verified.'
 }
 async function inspect(number,get=apple,now=Date.now()){
  if(!validNumber(number))throw Error('invalid build')
@@ -81,6 +82,7 @@ async function inspect(number,get=apple,now=Date.now()){
  let count=0,partial=!!rel.links?.next
  for(const ref of rel.data){
   if(ref.type!=='betaGroups'||!safeId(ref.id))return 'UNKNOWN'
+  if(ref.id.toLowerCase()!==INTERNAL_GROUP)continue
   const group=result.included?.find(x=>x.type==='betaGroups'&&x.id===ref.id)
   if(!group||typeof group.attributes?.isInternalGroup!=='boolean'){partial=true;continue}
   if(!group.attributes.isInternalGroup)continue

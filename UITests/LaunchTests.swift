@@ -14,7 +14,7 @@ final class LaunchTests: XCTestCase {
             return result
         }
         func expectText(_ text: String) {
-            let predicate = NSPredicate(format: "label CONTAINS %@", text)
+            let predicate = NSPredicate(format: "label CONTAINS[c] %@", text)
             let result = web.descendants(matching: .any).matching(predicate).firstMatch
             XCTAssertTrue(result.waitForExistence(timeout: 12), "Missing content \(text)")
         }

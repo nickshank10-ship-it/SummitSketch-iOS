@@ -12,19 +12,96 @@
 @media screen and (max-width:520px){.wallgrid{grid-template-columns:1fr}}
 @media print{.elevations{break-before:page}.wallcard svg{max-width:235px}}
 </style>
-<main><header><span><b>⌃</b> SummitSketch</span><button onclick="go(4)">Plans</button></header><nav></nav><div id="page"></div><div id="status" role=status></div></main>
+<main><header><span><b>⌃</b> SummitSketch</span><button onclick="go(4)">Plans</button></header><div class=hide role=status><span id=storage></span><button hidden id=retry onclick="save()">Retry</button></div><nav></nav><div id="page"></div><div id="status" role=status></div></main>
 <script>
 const $=id=>document.getElementById(id),views=['Front','Front right','Right','Right rear','Rear','Rear left','Left','Left front'],bridge=window.webkit?.messageHandlers?.field
 let tab=1,angle=.63,photos={},points=[],selected=0,target='w',reference=0,db,job={name:'Sample • Cedar Ridge',w:46,d:30,h:10,p:6,o:1,waste:10,open:135,hip:false,source:'',demo:true,log:[]}
 const note=t=>$('status').textContent=t, fmt=n=>Number(n.toFixed(2)).toLocaleString('en-US',{maximumFractionDigits:2}),esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
-function save(){if(db){document.body.dataset.saved='pending';let tx=db.transaction('draft','readwrite');tx.objectStore('draft').put({job,photos},1);tx.oncomplete=()=>document.body.dataset.saved='yes';tx.onabort=()=>note('Storage full. Export before leaving.')}}
+// Key 1 and its photos commit together. Keep the last committed snapshot
+// until completion so a failed write never marks an image as saved.
+let committed={},writing=false,queued=false
+function save(){
+ if(!db)return
+ document.body.dataset.saved='pending'
+ $('storage').textContent='Saving draft…'
+ if(writing){queued=true;return}
+ writing=true
+ const snapshot={...photos},keys=Object.keys(snapshot)
+ let tx
+ function finish(ok){
+  writing=false
+  if(ok)committed=snapshot
+  if(queued){queued=false;save();return}
+  document.body.dataset.saved=ok?'yes':'failed'
+  $('storage').textContent=ok?'':'Draft changes unsaved. Check available space and tap Retry before closing.'
+  $('retry').hidden=ok
+ }
+ try{
+  tx=db.transaction('draft','readwrite')
+  tx.onabort=()=>finish(false)
+  tx.oncomplete=()=>finish(true)
+  const store=tx.objectStore('draft')
+  for(const k of Object.keys(committed))if(!(k in snapshot))store.delete('photo:'+k)
+  for(const k of keys)if(snapshot[k]!==committed[k])store.put(snapshot[k],'photo:'+k)
+  store.put({format:2,job,keys},1)
+ }catch{
+  if(tx){tx.onabort=null;tx.oncomplete=null;try{tx.abort()}catch{}}
+  finish(false)
+ }
+}
+function restoreDraft(store,done,fail){
+ const read=store.get(1)
+ read.onsuccess=()=>{
+  const row=read.result
+  if(row===undefined)return done()
+  if(!row?.job||typeof row.job!=='object')return fail()
+  // Old drafts migrate atomically on the first edit.
+  if(row.format===undefined&&row.photos&&typeof row.photos==='object'){
+   job=row.job;photos=row.photos;return done()
+  }
+  if(row.format!==2||!Array.isArray(row.keys)||row.keys.some(k=>typeof k!=='string'||!/^\d+$/.test(k)))return fail()
+  const restored={}
+  let remaining=row.keys.length
+  function ready(){job=row.job;photos=restored;committed={...restored};done()}
+  if(!remaining)return ready()
+  for(const k of row.keys){
+   const photo=store.get('photo:'+k)
+   photo.onsuccess=()=>{
+    if(typeof photo.result!=='string'||!photo.result.startsWith('data:image/jpeg;base64,'))return fail()
+    restored[k]=photo.result
+    if(!--remaining)ready()
+   }
+  }
+ }
+}
 function start(){
- render()
- try{let req=indexedDB.open('SummitField',1)
- req.onupgradeneeded=()=>req.result.createObjectStore('draft')
- req.onsuccess=()=>{db=req.result;let r=db.transaction('draft').objectStore('draft').get(1);r.onsuccess=()=>{if(r.result){({job,photos}=r.result);render()}document.body.dataset.loaded='yes'}}
- req.onerror=()=>note('Session only · storage unavailable')
- }catch{note('Session only · storage unavailable')}
+ const main=document.querySelector('main')
+ main.inert=true
+ $('storage').textContent='Opening draft…'
+ function fail(){
+  db=null
+  $('storage').textContent='Could not open draft. Session only. Saved data will remain untouched.'
+  main.inert=false
+  render()
+ }
+ try{
+  const req=indexedDB.open('SummitField',1)
+  req.onupgradeneeded=()=>req.result.createObjectStore('draft')
+  req.onsuccess=()=>{
+   try{
+    const tx=req.result.transaction('draft')
+    tx.onabort=fail
+    restoreDraft(tx.objectStore('draft'),()=>{
+     db=req.result
+     $('storage').textContent=''
+     document.body.dataset.loaded='yes'
+     main.inert=false
+     render()
+    },fail)
+   }catch{fail()}
+  }
+  req.onerror=fail
+ }catch{fail()}
 }
 function resetJob(){job={name:'',w:0,d:0,h:0,p:0,o:0,waste:0,open:0,hip:false,source:'',demo:false,log:[]};photos={};selected=0;points=[];save();go(0)}
 function loadSavedOutline(){

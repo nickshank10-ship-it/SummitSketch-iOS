@@ -58,3 +58,18 @@ with sync_playwright() as pw:
  assert p.locator('.wallcard').count()==4
  assert 'Net pending' not in p.inner_text('body')
  assert not errors,errors
+ p.wait_for_function("document.body.dataset.saved==='yes'")
+ p.reload()
+ p.wait_for_function("document.body.dataset.loaded==='yes'")
+ assert p.evaluate("Object.keys(photos).sort()")==['0','8']
+ p.get_by_text('New project',exact=True).click()
+ p.get_by_role('button',name='Clear current draft & start').click()
+ p.wait_for_function("document.body.dataset.saved==='yes'")
+ p.reload()
+ p.wait_for_function("document.body.dataset.loaded==='yes'")
+ assert p.evaluate("Object.keys(photos).length===0 && job.demo===false")
+ assert p.evaluate("""new Promise(resolve=>{
+   const r=db.transaction('draft').objectStore('draft').getAllKeys()
+   r.onsuccess=()=>resolve(r.result)
+ })""")==[1]
+ assert not errors,errors

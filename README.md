@@ -3,7 +3,7 @@ Private alpha. Apple app 6851378373. Generate with swift icon.swift and xcodegen
 
 Start a new project before field use. One local draft stored in IndexedDB. Captures are downsampled JPEGs. Fit one rectangular gable or equal pitch hip building. Trace a known length in each face plane on straight-on photos, then target edges. Use a symmetric gable end for pitch. Use a licensed orthorectified satellite image with scale bar and mark all four corners in sequence, starting along the front roof edge. The 5% comparison is an engineering screen, not an accuracy claim. Check all dimensions independently. No automatic imagery feed, mesh fitting or automatic feature detection yet. Test on real supported devices before relying on reconstruction.
 
-Prior work adapted from Roof Measure Pro and XLS to ESX Converter. Footprint XML is experimental. No native roof records or ESX packaging yet. Validate through authorized Xactimate integration and round-trip in desktop Sketch. Plans preview only, monthly product suffixes field, pro and unlimited. Need App Store Connect product setup, transaction verification and account report metering before sales.
+Prior work adapted from Roof Measure Pro and XLS to ESX Converter. Footprint XML is an experimental intermediate document for the converter. No native roof records or ESX packaging yet. Validate through authorized Xactimate integration and round-trip in desktop Sketch. Plans preview only, monthly product suffixes field, pro and unlimited. Need App Store Connect product setup, transaction verification and account report metering before sales.
 
 Choose the upload operation of iOS beta manually from main for TestFlight after configuring approved ASC_PRIVATE_KEY (raw PEM), ASC_KEY_ID and ASC_ISSUER_ID as Actions secrets and provisioning signing assets. Verify the archive, Apple processing and internal group access independently. Never commit credentials.
 
@@ -46,3 +46,10 @@ The manual workflow defaults to compile. Only upload on main signs a build. It t
 The read-only probe filters by Apple app ID 6851378373 and build number, requires the expected bundle, iOS version 0.1.0, internal-only audience, valid processing, future expiry, active internal testing and a nonempty internal group linked to that build. Update the version guard and fixtures with the project marketing version. The probe requests tester relationship IDs only, prints no tester details and makes no changes to groups. Pending, ambiguous or incomplete results return a nonzero exit. Verify the intended tester can install the matching build separately. Group membership alone does not establish installation.
 
 Run node tests/testflight.cjs locally. Tests use an ephemeral signing key and simulated Apple responses. No production credentials are required.
+
+
+## Footprint XML and converter tests
+
+The Footprint XML export follows the XLS to ESX Converter sketch writer with a minimal synthetic GROUP. It wraps SKETCHDOCUMENT and the linked GRP1 dimensions in SKETCHDOC_WRAPPER. F and C represent the rectangular footprint area, PF and PC the perimeter, W the perimeter times wall height and V the footprint times wall height. Input dimensions are used as centerlines. The converter uses 1,524 coordinate units per foot and a fixed 508-unit wall thickness. This is a modeling assumption, not a field determination of wall thickness. Gable triangles, opening deductions and roof planes are excluded from this intermediate file.
+
+Run node --experimental-strip-types tests/footprint.mjs on Node 22.6+ or Node 24. The test-only TypeScript file contains the native sketch reader excerpt from the connected converter. The tests exercise both generated geometry and intentionally broken references. No client estimates, private keys or ESX containers are test inputs. Desktop import, roof sketch compatibility and ESX packaging remain unverified. Never rename this XML to .esx.

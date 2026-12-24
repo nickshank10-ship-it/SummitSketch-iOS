@@ -329,7 +329,7 @@ function render(){
  else h+='<p class=warn>Enter positive width, depth, height and pitch up to 36/12. Hip width must equal or exceed depth. Check openings and overhang.</p>'
  if(tab===1)h+='<section><h3>Building dimensions</h3><p>One rectangular structure. Ridge parallel to the front. Equal overhangs. Height to roof line at wall.</p><select aria-label="Roof type" onchange="change(\'hip\',this.selectedIndex===1)"><option>Gable</option><option '+(job.hip?'selected':'')+'>Hip</option></select><br><div class=grid>'+[['w','Front width · ft'],['d','Side depth · ft'],['h','Wall height · ft'],['p','Pitch · rise / 12'],['o','Overhang · ft'],['waste','Waste · %']].map(a=>field(...a)).join('')+'</div></section>'+openingEditor(job)+tracePanel(false)
  if(tab===3&&m.valid){
- h+='<section><span class=tag>Preliminary takeoff · '+new Date().toLocaleDateString()+'</span><p>Field verification required. One rectangle only. No valleys, additions or dormers.</p><div class=warn>'+satellite()+'</div>'+[['Width × depth × height',[job.w,job.d,job.h].join(' × ')+' ft'],['Pitch',job.p+'/12'],['Overhang',job.o+' ft'],['Roof plan',fmt(m.W*m.D)+' ft²'],['Order incl. '+job.waste+'% waste',fmt(m.order)+' SQ'],['Ridge',fmt(m.ridge)+' ft'],['Eaves',fmt(m.eave)+' ft'],['Rakes',fmt(m.rake)+' ft'],['Hips',fmt(m.hips)+' ft'],['Front / rear each',fmt(job.w*job.h)+' ft²'],['Left / right each',fmt(m.gross/2-job.w*job.h)+' ft²'],['Gross walls',fmt(m.gross)+' ft²'],['Openings',fmt(job.open)+' ft²']].map(([a,b])=>'<div class="line row">'+a+'<b>'+b+'</b></div>').join('')+'<p>Photo readings (history) · '+esc(job.log.join(' · ')||'No ground traces')+'</p></section>'+roofPlan(job)+wallReport(job)+'<div class="row hide"><button class=primary onclick="printIt()">Print / PDF</button><button onclick="exportIt(1)">3D OBJ</button><button onclick="exportIt(2)">Sketch XML</button><button onclick="exportIt(3)">Data JSON</button></div><p>Experimental wall footprint XML only. Xactimate ESX import pending.</p>'
+ h+='<section><span class=tag>Preliminary takeoff · '+new Date().toLocaleDateString()+'</span><p>Field verification required. One rectangle only. No valleys, additions or dormers.</p><div class=warn>'+satellite()+'</div>'+[['Width × depth × height',[job.w,job.d,job.h].join(' × ')+' ft'],['Pitch',job.p+'/12'],['Overhang',job.o+' ft'],['Roof plan',fmt(m.W*m.D)+' ft²'],['Order incl. '+job.waste+'% waste',fmt(m.order)+' SQ'],['Ridge',fmt(m.ridge)+' ft'],['Eaves',fmt(m.eave)+' ft'],['Rakes',fmt(m.rake)+' ft'],['Hips',fmt(m.hips)+' ft'],['Front / rear each',fmt(job.w*job.h)+' ft²'],['Left / right each',fmt(m.gross/2-job.w*job.h)+' ft²'],['Gross walls',fmt(m.gross)+' ft²'],['Openings',fmt(job.open)+' ft²']].map(([a,b])=>'<div class="line row">'+a+'<b>'+b+'</b></div>').join('')+'<p>Photo readings (history) · '+esc(job.log.join(' · ')||'No ground traces')+'</p></section>'+roofPlan(job)+wallReport(job)+'<div class="row hide"><button class=primary onclick="printIt()">Print / PDF</button><button onclick="exportIt(1)">3D OBJ</button><button onclick="exportIt(2)">Footprint XML</button><button onclick="exportIt(3)">Data JSON</button></div><p>Experimental converter XML. Wall dimensions use the footprint as a centerline. Roof planes, gables and openings are in the report and JSON only. Xactimate ESX import remains unverified.</p>'
  }}
  if(tab===2){selected=8;h+='<section><h2>Satellite cross-check</h2><p>Use a licensed, straight overhead image with a visible scale bar. Trace one rectangular roof. Replacing the image clears its source and comparison. Compare outer roof edges, including overhangs. Oblique imagery distorts lengths.</p>'+pick(8,'Choose satellite image')+'<label>Source and imagery date<input value="'+esc(job.source)+'" onchange="change(\'source\',this.value)"></label></section>'+tracePanel(true)+'<div class=warn><b>Last applied trace</b><br>'+(m.valid?satellite():'Complete dimensions first')+'</div>'}
  if(tab===4)h='<h2>Monthly plans</h2><p>Beta preview · no purchases or charges.</p>'+[['Field','5 reports','49.99'],['Pro','12 reports','99.99'],['Unlimited','Unlimited reports','199.99']].map(([a,b,c])=>'<section class=row><div><h3>'+a+'</h3>'+b+'</div><h2>$'+c+'</h2></section>').join('')+(bridge?'<button onclick="bridge.postMessage({action:\'plans\'})">Check Apple prices</button>':'')
@@ -462,14 +462,34 @@ function applyTrace(){
 function printIt(){if(bridge)bridge.postMessage({action:'print'});else window.print()}
 // Adapted from XLS to ESX Converter / esx-sketch-write.ts, footprint only.
 function sketch({w,d,h}){
- let U=1524,height=Math.round(h*U),x=Math.round(w*U),y=Math.round(d*U)
- if(Math.min(x,y,height)<1)throw Error('Invalid footprint')
- let ids=[0,1,2,3]
- return '<SKETCHDOCUMENT><COORDINATE3>0 0 0 '+x+' 0 0 '+x+' '+y+' 0 0 '+y+' 0</COORDINATE3><SKETCHLEVEL id="SKT1" name="Main Level">'+ids.map(i=>'<SKETCHLEVELVERTEX id="SKT'+(2+i)+'" vertex="'+i+'" wallIDs="'+(6+(i+3)%4)+' '+(6+i)+'"/>').join('')+ids.map(i=>{let j=(i+1)%4;return '<SKETCHWALL id="SKT'+(6+i)+'" vertexIDs="'+(2+i)+' '+(2+j)+'" coordIndex="'+[i,j,i,j].join(' ')+'" roomIDs="10 0" thickness="508" wallHeight="'+height+'"/>'}).join('')+'<SKETCHROOM id="SKT10" wallIDs="6 7 8 9" key="GRP1" grpDesc="Footprint" ceilingHeight="'+h+'" floorHeight="0" mainRoomID="0"/></SKETCHLEVEL></SKETCHDOCUMENT>'
+ const U=1524
+ if(![w,d,h].every(n=>Number.isFinite(n)&&n>0))throw Error('Check building dimensions before exporting the footprint.')
+ const height=Math.round(h*U),x=Math.round(w*U),y=Math.round(d*U)
+ if(![height,x,y].every(n=>Number.isSafeInteger(n)&&n>0)||Math.abs(height/h-U)>=2||Math.abs(x*y/(U*U)-w*d)>Math.max(.5,w*d*.01))throw Error('Footprint dimensions cannot be represented at the converter scale.')
+ const vertices=[[0,0],[x,0],[x,y],[0,y]]
+ const pool=vertices.map(([u,v])=>[u,v,0].join(' ')).join(' ')
+ const nodes=vertices.map((_,i)=>{
+  const links=[7+(i+3)%4,7+i].sort((a,b)=>a-b)
+  return '<SKETCHLEVELVERTEX id="SKT'+(3+i)+'" vertex="'+i+'" wallIDs="'+links.join(' ')+'"/>'
+ }).join('')
+ const walls=vertices.map((_,i)=>{
+  const j=(i+1)%4
+  return '<SKETCHWALL id="SKT'+(7+i)+'" vertexIDs="'+(3+i)+' '+(3+j)+'" coordIndex="'+[i,j,i,j].join(' ')+'" roomIDs="2 0" thickness="508" wallHeight="'+height+'"/>'
+ }).join('')
+ const room='<SKETCHROOM id="SKT2" wallIDs="7 8 9 10" key="GRP1" grpDesc="Footprint" ceilingHeight="'+h+'" floorHeight="0" mainRoomID="0"/>'
+ const doc='<SKETCHDOCUMENT><COORDINATE3>'+pool+'</COORDINATE3><SKETCHLEVEL id="SKT1" name="Main Level">'+nodes+walls+room+'</SKETCHLEVEL></SKETCHDOCUMENT>'
+ // One rectangular centerline on the wall plane. Exclude gables, openings and eaves.
+ const F=w*d,PF=w+d+w+d
+ const fixed=value=>(Math.round(value*100)/100).toFixed(2)
+ const dims=Object.entries({C:F,F,PC:PF,PF,W:PF*h,V:F*h}).map(([key,value])=>key+'="'+fixed(value)+'"').join(' ')
+ const group='<GROUP id="GRP1" desc="Footprint"><DIM><DIM_VARS_SUM '+dims+'/></DIM><ITEMS/></GROUP>'
+ return '<SKETCHDOC_WRAPPER>'+doc+group+'</SKETCHDOC_WRAPPER>'
 }
 function exportIt(i){
  let {v,faces,roof}=geometry(job),ext=['','obj','xml','json'][i]
- let data=i===1?'# SummitSketch, feet, Z up\n'+v.map(p=>'v '+p.join(' ')).concat([...faces,...roof].map(f=>'f '+f.map(x=>x+1).join(' '))).join('\n'):i===2?sketch(job):JSON.stringify({units:'ft',job,quantities:calc(job),satelliteComparison:compareOutline(job),roofSchedule:roofSchedule(job),elevations:elevationSchedule(job),mesh:{v,faces,roof}},null,2)
+ let xml
+ if(i===2){try{xml=sketch(job)}catch(error){note(error.message);return}}
+ let data=i===1?'# SummitSketch, feet, Z up\n'+v.map(p=>'v '+p.join(' ')).concat([...faces,...roof].map(f=>'f '+f.map(x=>x+1).join(' '))).join('\n'):i===2?xml:JSON.stringify({units:'ft',job,quantities:calc(job),satelliteComparison:compareOutline(job),roofSchedule:roofSchedule(job),elevations:elevationSchedule(job),mesh:{v,faces,roof}},null,2)
  if(bridge)return bridge.postMessage({action:ext,text:data})
  let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data]));a.download='SummitSketch.'+ext;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
 }

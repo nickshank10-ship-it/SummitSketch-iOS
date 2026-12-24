@@ -1,0 +1,114 @@
+// Read-only Apple status probe. Never print response bodies, tokens or tester identifiers.
+'use strict'
+const {sign,createPrivateKey}=require('node:crypto')
+const {setTimeout:wait}=require('node:timers/promises')
+const APP='6851378373', BUNDLE='com.nickshank.summitsketch'
+const endpoint='https://api.appstoreconnect.apple.com/v1/'
+const validNumber=x=>typeof x==='string'&&/^[1-9][0-9]{0,11}$/.test(x)
+const safeId=x=>typeof x==='string'&&/^[a-zA-Z0-9-]{1,100}$/.test(x)
+const encode=obj=>Buffer.from(JSON.stringify(obj)).toString('base64url')
+function teamToken(env){
+ const {ID,ISSUER,KEY}=env
+ if(!safeId(ID)||!safeId(ISSUER)||!KEY)throw Error('credentials')
+ const key=createPrivateKey(KEY)
+ if(key.asymmetricKeyDetails?.namedCurve!=='prime256v1')throw Error('key type')
+ const now=Math.floor(Date.now()/1000)
+ const input=encode({alg:'ES256',kid:ID,typ:'JWT'})+'.'+encode({iss:ISSUER,iat:now,exp:now+300,aud:'appstoreconnect-v1'})
+ return input+'.'+sign('sha256',Buffer.from(input),{key,dsaEncoding:'ieee-p1363'}).toString('base64url')
+}
+async function apple(path,params){
+ const url=new URL(path,endpoint)
+ if(!url.href.startsWith(endpoint))throw Error('endpoint')
+ url.search=new URLSearchParams(params)
+ const res=await fetch(url,{method:'GET',redirect:'error',signal:AbortSignal.timeout(20000),
+  headers:{Authorization:'Bearer '+teamToken(process.env),Accept:'application/json'}})
+ if(!res.ok){
+  const error=new Error('Apple request failed')
+  error.status=res.status
+  throw error
+ }
+ return res.json()
+}
+const messages={
+ WAITING:'The requested build is not visible yet.',
+ PROCESSING:'Apple is processing this build.',
+ INVALID:'Apple rejected the build or processing failed.',
+ WRONG_BUILD:'The build or app identity did not match. Verification stopped.',
+ WRONG_AUDIENCE:'Internal-only distribution was not confirmed.',
+ EXPIRED:'The build has expired.',
+ UNKNOWN:'Apple returned incomplete or ambiguous build data.',
+ COMPLIANCE:'Apple needs export compliance review or information.',
+ READY:'The build is ready for internal testing but is not in testing.',
+ NO_GROUP:'No internal group assignment was confirmed for this build.',
+ EMPTY:'No tester was found in the linked internal groups.',
+ ASSIGNED:'Apple reports internal testing and a linked internal group with a tester. A device installation has not been verified.'
+}
+async function inspect(number,get=apple,now=Date.now()){
+ if(!validNumber(number))throw Error('invalid build')
+ const result=await get('builds',{
+  'filter[app]':APP,'filter[version]':number,'limit':'2',
+  include:'app,preReleaseVersion,buildBetaDetail,betaGroups',
+  'fields[apps]':'bundleId','fields[preReleaseVersions]':'platform,version',
+  'fields[buildBetaDetails]':'internalBuildState','fields[betaGroups]':'isInternalGroup',
+  'fields[builds]':'version,processingState,expired,expirationDate,buildAudienceType,app,preReleaseVersion,buildBetaDetail,betaGroups'
+ })
+ if(!Array.isArray(result.data)||result.data.length>1||result.links?.next)return 'UNKNOWN'
+ if(!result.data.length)return 'WAITING'
+ const build=result.data[0],a=build.attributes
+ const linked=(rel,type)=>{
+  const ref=build.relationships?.[rel]?.data
+  if(!ref||ref.type!==type||!safeId(ref.id))return null
+  return result.included?.find(x=>x.type===type&&x.id===ref.id)
+ }
+ const app=linked('app','apps')
+ if(build.type!=='builds'||a?.version!==number||app?.id!==APP||app.attributes?.bundleId!==BUNDLE)return 'WRONG_BUILD'
+ if(['FAILED','INVALID'].includes(a.processingState))return 'INVALID'
+ if(a.expired===true||Date.parse(a.expirationDate)<=now)return 'EXPIRED'
+ if(a.processingState==='PROCESSING')return 'PROCESSING'
+ if(a.processingState!=='VALID'||a.expired!==false||!Number.isFinite(Date.parse(a.expirationDate)))return 'UNKNOWN'
+ const release=linked('preReleaseVersion','preReleaseVersions')?.attributes
+ if(release?.platform!=='IOS'||release.version!=='0.1.0')return 'WRONG_BUILD'
+ if(a.buildAudienceType!=='INTERNAL_ONLY')return 'WRONG_AUDIENCE'
+ const state=linked('buildBetaDetail','buildBetaDetails')?.attributes?.internalBuildState
+ if(state==='PROCESSING_EXCEPTION')return 'INVALID'
+ if(state==='PROCESSING')return 'PROCESSING'
+ if(state==='EXPIRED')return 'EXPIRED'
+ if(['MISSING_EXPORT_COMPLIANCE','IN_EXPORT_COMPLIANCE_REVIEW'].includes(state))return 'COMPLIANCE'
+ if(state==='READY_FOR_BETA_TESTING')return 'READY'
+ if(state!=='IN_BETA_TESTING')return 'UNKNOWN'
+ const rel=build.relationships?.betaGroups
+ if(!Array.isArray(rel?.data))return 'NO_GROUP'
+ let count=0,partial=!!rel.links?.next
+ for(const ref of rel.data){
+  if(ref.type!=='betaGroups'||!safeId(ref.id))return 'UNKNOWN'
+  const group=result.included?.find(x=>x.type==='betaGroups'&&x.id===ref.id)
+  if(!group||typeof group.attributes?.isInternalGroup!=='boolean'){partial=true;continue}
+  if(!group.attributes.isInternalGroup)continue
+  if(++count>10)return 'UNKNOWN'
+  const testers=await get('betaGroups/'+ref.id+'/relationships/betaTesters',{limit:'1'})
+  if(!Array.isArray(testers.data))return 'UNKNOWN'
+  if(testers.data.some(t=>t.type==='betaTesters'&&safeId(t.id)))return 'ASSIGNED'
+  if(testers.data.length||testers.links?.next)partial=true
+ }
+ return partial?'UNKNOWN':count?'EMPTY':'NO_GROUP'
+}
+async function main(){
+ const env=process.env
+ if(env.GITHUB_REPOSITORY!=='nickshank10-ship-it/SummitSketch-iOS'||env.GITHUB_REF!=='refs/heads/main'||env.GITHUB_EVENT_NAME!=='workflow_dispatch')throw Error('dispatch')
+ const number=env.STATUS_BUILD
+ if(!validNumber(number))throw Error('number')
+ const attempts=env.AFTER_UPLOAD==='true'?5:1
+ for(let i=0;i<attempts;i++){
+  const status=await inspect(number)
+  console.log('SummitSketch build '+number+' — '+messages[status])
+  if(status==='ASSIGNED')return
+  if(!['WAITING','PROCESSING'].includes(status)||i===attempts-1){process.exitCode=2;return}
+  await wait(30000)
+ }
+}
+module.exports={inspect,teamToken}
+if(require.main===module)main().catch(e=>{
+ const code=Number.isInteger(e.status)?' HTTP '+e.status:''
+ console.error('Unable to confirm SummitSketch TestFlight status.'+code+' Check the build number, authorized team credentials and API availability.')
+ process.exitCode=1
+})

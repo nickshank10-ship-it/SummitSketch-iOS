@@ -1,0 +1,66 @@
+const {inspect,teamToken}=require('../testflight.cjs')
+const assert=require('node:assert/strict')
+const crypto=require('node:crypto')
+const {privateKey,publicKey}=crypto.generateKeyPairSync('ec',{namedCurve:'prime256v1'})
+const jwt=teamToken({ID:'SYNTHETIC',ISSUER:'fixture',KEY:privateKey.export({format:'pem',type:'pkcs8'})})
+const [header,claims,sig]=jwt.split('.')
+assert.ok(crypto.verify('sha256',Buffer.from(header+'.'+claims),{key:publicKey,dsaEncoding:'ieee-p1363'},Buffer.from(sig,'base64url')))
+const payload=JSON.parse(Buffer.from(claims,'base64url'))
+assert.equal(payload.exp-payload.iat,300)
+assert.equal(payload.aud,'appstoreconnect-v1')
+const make=(type,id,attributes)=>({type,id,attributes})
+const links=[make('apps','6851378373',{bundleId:'com.nickshank.summitsketch'}),
+ make('preReleaseVersions','pr',{platform:'IOS',version:'0.1.0'}),
+ make('buildBetaDetails','detail',{internalBuildState:'IN_BETA_TESTING'}),
+ make('betaGroups','group',{isInternalGroup:true})]
+const attributes={version:'42',expired:false,expirationDate:'2027-01-20T00:00:00Z',processingState:'VALID',buildAudienceType:'INTERNAL_ONLY'}
+const relationships={}
+;['app','preReleaseVersion','buildBetaDetail','betaGroups'].forEach((key,i)=>{
+ const {type,id}=links[i]
+ relationships[key]={data:i===3?[{type,id}]:{type,id}}
+})
+const sample={data:[{type:'builds',id:'build',attributes,relationships}],included:links}
+let checks=0
+async function check(expected,mutate=()=>{},testers=[{type:'betaTesters',id:'tester'}]){
+ const response=structuredClone(sample)
+ mutate(response,response.data[0].attributes,response.included[2].attributes)
+ let calls=0
+ const get=async(path,params)=>{
+  if(!calls++){
+   assert.equal(path,'builds')
+   assert.equal(params['filter[app]'],'6851378373')
+   assert.equal(params['filter[version]'],'42')
+   return response
+  }
+  assert.equal(path,'betaGroups/group/relationships/betaTesters')
+  assert.equal(params.limit,'1')
+  return {data:testers}
+ }
+ assert.equal(await inspect('42',get,Date.parse('2026-12-24T00:00:00Z')),expected)
+ assert.equal(calls,['ASSIGNED','EMPTY'].includes(expected)?2:1)
+ checks++
+}
+async function test(){
+ await check('ASSIGNED')
+ await check('EMPTY',()=>{},[])
+ await check('WAITING',r=>r.data=[])
+ await check('UNKNOWN',r=>r.data.push(r.data[0]))
+ await check('WRONG_BUILD',(r,a)=>a.version='43')
+ await check('WRONG_BUILD',r=>r.included[0].attributes.bundleId='other')
+ await check('WRONG_BUILD',r=>r.included[1].attributes.platform='MAC_OS')
+ await check('WRONG_BUILD',r=>r.included[1].attributes.version='0.2.0')
+ await check('WRONG_AUDIENCE',(r,a)=>a.buildAudienceType='APP_STORE_ELIGIBLE')
+ await check('EXPIRED',(r,a)=>a.expired=true)
+ await check('EXPIRED',(r,a)=>a.expirationDate='2026-12-01T00:00:00Z')
+ await check('UNKNOWN',(r,a)=>delete a.expirationDate)
+ await check('NO_GROUP',r=>r.included[3].attributes.isInternalGroup=false)
+ await check('NO_GROUP',r=>r.data[0].relationships.betaGroups.data=[])
+ await check('UNKNOWN',r=>r.data[0].relationships.betaGroups.data[0].id='../other')
+ await check('PROCESSING',(r,a)=>a.processingState='PROCESSING')
+ await check('INVALID',(r,a)=>a.processingState='FAILED')
+ for(const [state,result] of Object.entries({MISSING_EXPORT_COMPLIANCE:'COMPLIANCE',IN_EXPORT_COMPLIANCE_REVIEW:'COMPLIANCE',READY_FOR_BETA_TESTING:'READY',EXPIRED:'EXPIRED',PROCESSING_EXCEPTION:'INVALID',NEW_STATE:'UNKNOWN'}))
+  await check(result,(r,a,b)=>b.internalBuildState=state)
+ await assert.rejects(inspect('42&filter[app]=1',()=>assert.fail()),/invalid build/)
+ console.log(checks+' simulated TestFlight states passed. Local disposable signature verified.')
+}
+test().catch(err=>{console.error(err.message);process.exitCode=1})

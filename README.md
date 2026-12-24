@@ -5,7 +5,7 @@ Start a new project before field use. One local draft stored in IndexedDB. Captu
 
 Prior work adapted from Roof Measure Pro and XLS to ESX Converter. Footprint XML is experimental. No native roof records or ESX packaging yet. Validate through authorized Xactimate integration and round-trip in desktop Sketch. Plans preview only, monthly product suffixes field, pro and unlimited. Need App Store Connect product setup, transaction verification and account report metering before sales.
 
-Run iOS beta manually from main for TestFlight after configuring approved ASC_PRIVATE_KEY (raw PEM), ASC_KEY_ID and ASC_ISSUER_ID as Actions secrets and provisioning signing assets. Verify the archive, Apple processing and internal group access independently. Never commit credentials.
+Choose the upload operation of iOS beta manually from main for TestFlight after configuring approved ASC_PRIVATE_KEY (raw PEM), ASC_KEY_ID and ASC_ISSUER_ID as Actions secrets and provisioning signing assets. Verify the archive, Apple processing and internal group access independently. Never commit credentials.
 
 
 ## Oblique wall photographs
@@ -38,3 +38,11 @@ Older projects retain a single unassigned opening deduction. Assign area moves a
 Tap both ends of a scale bar with a known length in feet, then four consecutive roof corners including overhangs. Apply stores the points, image dimensions, scale, and trace timestamp. Reopening Compare restores the applied points. A replacement image clears the prior check and source label. Legacy three-corner traces require a fresh four-corner trace.
 
 Each side and the traced polygon area must be within 5% of the model for the screen to pass. The comparison uses horizontal plan area. Width and depth are opposing-edge averages. Signed changes are relative to model values. A possible front-edge mix-up is flagged without changing the building. This beta requires each side and the reference to span at least 32 image pixels, opposing sides to agree within 5% of their mean and angles within 5 degrees of square. These are screening choices, not measured accuracy. The app cannot check imagery freshness, source authenticity, height or pitch. Run node tests/satellite.cjs for synthetic geometry and data checks.
+
+## TestFlight verification
+
+The manual workflow defaults to compile. Only upload on main signs a build. It then checks the Apple processing state up to five times. If processing is pending or the status step fails after export, use status with the original numeric build number. Status skips interface tests, macOS, signing and upload. Confirm included runner capacity before dispatch. Never supply a key as a workflow input.
+
+The read-only probe filters by Apple app ID 6851378373 and build number, requires the expected bundle, iOS version 0.1.0, internal-only audience, valid processing, future expiry, active internal testing and a nonempty internal group linked to that build. Update the version guard and fixtures with the project marketing version. The probe requests tester relationship IDs only, prints no tester details and makes no changes to groups. Pending, ambiguous or incomplete results return a nonzero exit. Verify the intended tester can install the matching build separately. Group membership alone does not establish installation.
+
+Run node tests/testflight.cjs locally. Tests use an ephemeral signing key and simulated Apple responses. No production credentials are required.

@@ -1,8 +1,36 @@
 name: iOS beta
-on: [push, workflow_dispatch]
+on:
+  push:
+  workflow_dispatch:
+    inputs:
+      operation:
+        type: choice
+        description: SummitSketch beta action
+        options: [compile, upload, status]
+        default: compile
+        required: true
+      build:
+        type: string
+        description: Existing SummitSketch build number for status only
+        required: false
 permissions:
   contents: read
 jobs:
+  status:
+    if: github.event_name == 'workflow_dispatch' && inputs.operation == 'status' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Read internal TestFlight status only
+        env:
+          KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          STATUS_BUILD: ${{ inputs.build }}
+        run: node testflight.cjs
   compile:
     needs: interface
     runs-on: macos-15
@@ -17,7 +45,7 @@ jobs:
           xcodegen generate
           xcodebuild -scheme SummitSketch -destination 'generic/platform=iOS' -configuration Release CODE_SIGNING_ALLOWED=NO build | tee build.log | grep -E 'error:|warning:|BUILD '
       - name: Sign and upload internal beta
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.operation == 'upload'
         env:
           KEY: ${{ secrets.ASC_PRIVATE_KEY }}
           ID: ${{ secrets.ASC_KEY_ID }}
@@ -28,12 +56,16 @@ jobs:
             exit 1
           fi
           bash beta.sh
+          echo 'Upload completed. Checking Apple processing separately. If pending, use status with this build number instead of uploading again.'
+          STATUS_BUILD="$GITHUB_RUN_NUMBER" AFTER_UPLOAD=true node testflight.cjs
   interface:
+    if: github.event_name == 'push' || inputs.operation != 'status'
     runs-on: ubuntu-latest
     timeout-minutes: 6
     steps:
       - uses: actions/checkout@v6
       - run: |
+          node tests/testflight.cjs
           node tests/math.cjs
           node tests/roof.cjs
           node tests/satellite.cjs
@@ -42,6 +74,7 @@ jobs:
           node tests/capture.cjs
           python -B tests/archive.py
           bash -n beta.sh
-          python -m pip install playwright
+          python -m pip install playwright PyYAML
+          python -B tests/workflow.py
           python -m playwright install chromium --only-shell
           python tests/ui.py

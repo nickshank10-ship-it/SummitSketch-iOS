@@ -53,3 +53,9 @@ Run node tests/testflight.cjs locally. Tests use an ephemeral signing key and si
 The Footprint XML export follows the XLS to ESX Converter sketch writer with a minimal synthetic GROUP. It wraps SKETCHDOCUMENT and the linked GRP1 dimensions in SKETCHDOC_WRAPPER. F and C represent the rectangular footprint area, PF and PC the perimeter, W the perimeter times wall height and V the footprint times wall height. Input dimensions are used as centerlines. The converter uses 1,524 coordinate units per foot and a fixed 508-unit wall thickness. This is a modeling assumption, not a field determination of wall thickness. Gable triangles, opening deductions and roof planes are excluded from this intermediate file.
 
 Run node --experimental-strip-types tests/footprint.mjs on Node 22.6+ or Node 24. The test-only TypeScript file contains the native sketch reader excerpt from the connected converter. The tests exercise both generated geometry and intentionally broken references. No client estimates, private keys or ESX containers are test inputs. Desktop import, roof sketch compatibility and ESX packaging remain unverified. Never rename this XML to .esx.
+
+### Reconstruction photo transfer
+
+The initial scan message carries a token and frame count. The iOS controller pulls one JPEG at a time from the WebView and awaits its temporary file write before requesting another. A scan uses the ground photos selected at start, even if a photo is replaced during staging. Starting another project waits until the scan finishes. The WebView still holds the working draft. This change only bounds the amount of photo data transferred per call.
+
+Run `node tests/capture.cjs` for the simulated bridge. On a supported iPhone, test a full perimeter with overlapping images, compare peak memory during staging, verify a USDZ opens, and check that an unsuccessful scan permits retry. The simulated tests do not verify native memory use, model quality or scale.

@@ -58,24 +58,41 @@ final class FieldController: UIViewController, WKScriptMessageHandler, WKNavigat
                     } catch { notice("Store unavailable · preview prices only") }
                 }
             case "mesh":
-                guard !working, PhotogrammetrySession.isSupported, let images = input["images"] as? [String], images.count >= 8 else {
+                guard let token = input["token"] as? String else { return }
+                guard !working, PhotogrammetrySession.isSupported, let count = input["count"] as? Int, count >= 8 else {
+                    finishScan(token)
                     notice("Needs a supported device, eight or more overlapping photos and no running scan.");return
                 }
                 working = true
-                Task { await reconstruct(images, base) }
+                Task { await reconstruct(token, count, base) }
             default: break
             }
         } catch { notice(error.localizedDescription) }
     }
-    func reconstruct(_ images:[String], _ dir:URL) async {
+    func finishScan(_ token:String) {
+        web.callAsyncJavaScript("meshFinished(token)",arguments:["token":token],in:nil,in:.page,completionHandler:nil)
+    }
+    // Each call returns before fetching the next frame. No array of JPEG strings
+    // crosses into the app process or stays alive during RealityKit processing.
+    func stageFrame(_ token:String, _ index:Int, _ dir:URL) async throws {
+        let value = try await web.callAsyncJavaScript("return meshFrame(token, index)",
+            arguments:["token":token,"index":index],in:nil,in:.page)
+        guard let encoded = value as? String, let data = Data(base64Encoded:encoded),
+              data.starts(with:[0xff,0xd8,0xff]) else { throw CocoaError(.fileReadCorruptFile) }
+        let url = dir.appendingPathComponent(String(format:"%04d.jpg",index))
+        try await Task.detached(priority:.utility) {
+            try data.write(to:url,options:.atomic)
+        }.value
+    }
+    func reconstruct(_ token:String, _ count:Int, _ dir:URL) async {
         let file = dir.appendingPathExtension("usdz")
-        defer { working = false; try? FileManager.default.removeItem(at:dir) }
+        defer { working = false; finishScan(token); try? FileManager.default.removeItem(at:dir) }
         do {
             try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
-            for (i,image) in images.enumerated() {
-                guard let data = Data(base64Encoded:image) else {throw CocoaError(.fileReadCorruptFile)}
-                try data.write(to:dir.appendingPathComponent(String(format:"%04d.jpg",i)))
+            for index in 0..<count {
+                try await stageFrame(token,index,dir)
             }
+            notice("Building model from \(count) photos…")
             let session = try PhotogrammetrySession(input:dir)
             try session.process(requests:[.modelFile(url:file,detail:.reduced)])
             for try await output in session.outputs {
@@ -89,6 +106,7 @@ final class FieldController: UIViewController, WKScriptMessageHandler, WKNavigat
                 default: break
                 }
             }
+            throw CocoaError(.fileNoSuchFile)
         } catch { try? FileManager.default.removeItem(at:file);notice("Reconstruction failed. Check overlap and coverage. "+error.localizedDescription) }
     }
 }

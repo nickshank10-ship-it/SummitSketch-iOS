@@ -103,7 +103,7 @@ function start(){
   req.onerror=fail
  }catch{fail()}
 }
-function resetJob(){job={name:'',w:0,d:0,h:0,p:0,o:0,waste:0,open:0,hip:false,source:'',demo:false,log:[]};photos={};selected=0;points=[];save();go(0)}
+function resetJob(){if(scan)return note('Wait for reconstruction to finish before starting a new project.');job={name:'',w:0,d:0,h:0,p:0,o:0,waste:0,open:0,hip:false,source:'',demo:false,log:[]};photos={};selected=0;points=[];save();go(0)}
 function loadSavedOutline(){
  const t=job.satelliteTrace
  if(t&&!measureOutline(t.points,t.referenceFt).error){
@@ -161,12 +161,30 @@ function coverageText(c){
  lines.push('Unique extra photos · '+c.extras)
  return lines.join('. ')
 }
+// Keep references to the selected images. Swift pulls one JPEG after each disk write.
+let scan=null,scanNumber=0
+function meshFrame(token,index){
+ if(!scan||token!==scan.token||index!==scan.next||index>=scan.frames.length)return null
+ const image=scan.frames[index],prefix='data:image/jpeg;base64,'
+ if(!image.startsWith(prefix)||image.length===prefix.length)return null
+ scan.frames[index]=null
+ scan.next++
+ note('Preparing ground photo '+scan.next+' of '+scan.frames.length+'…')
+ return image.slice(prefix.length)
+}
+function meshFinished(token){
+ if(scan?.token===token)scan=null
+}
 function mesh(){
+ if(scan)return note('A scan is already running.')
  const c=coverage(photos)
  if(c.count!==8)return note(coverageText(c))
  if(!bridge)return note('Photo reconstruction requires the iOS build.')
  note('Preparing '+c.frames.length+' ground photos…')
- bridge.postMessage({action:'mesh',images:c.frames.map(image=>image.split(',')[1])})
+ const token=Date.now()+'-'+(++scanNumber)
+ scan={token,frames:c.frames,next:0}
+ try{bridge.postMessage({action:'mesh',token,count:c.frames.length})}
+ catch{meshFinished(token);note('Could not start the scan. Please retry.')}
 }
 // Port of Roof Measure Pro pitchFactor and sectionArea
 const pitchFactor=rise=>Math.sqrt(1+(rise/12)**2)

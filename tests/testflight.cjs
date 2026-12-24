@@ -1,4 +1,4 @@
-const {inspect,teamToken,verifyAccess}=require('../testflight.cjs')
+const {inspect,teamToken,verifyAccess,checkUnusedBuild}=require('../testflight.cjs')
 const assert=require('node:assert/strict')
 const crypto=require('node:crypto')
 const {privateKey,publicKey}=crypto.generateKeyPairSync('ec',{namedCurve:'prime256v1'})
@@ -41,6 +41,15 @@ async function check(expected,mutate=()=>{},testers=[{type:'betaTesters',id:'tes
  checks++
 }
 async function test(){
+ await checkUnusedBuild('42',async(path,params)=>{
+  assert.equal(path,'builds')
+  assert.deepEqual(params,{'filter[app]':'6851378373','filter[version]':'42',limit:'1','fields[builds]':'version'})
+  return {data:[]}
+ })
+ for(const response of [null,{}, {data:null},{data:[{type:'builds'}]},{data:[],links:{next:'page'}}])
+  await assert.rejects(checkUnusedBuild('42',async()=>response),/occupied or uncertain/)
+ await assert.rejects(checkUnusedBuild('0',()=>assert.fail()),/number/)
+ console.log('Unused, duplicate, ambiguous and invalid build checks passed')
  await verifyAccess(async(path,params)=>{assert.equal(path,"apps/6851378373");assert.deepEqual(params,{"fields[apps]":"bundleId"});return {data:links[0]}})
  for(const data of [null,[],{...links[0],id:"other"},{...links[0],type:"other"},{...links[0],attributes:{bundleId:"other"}}])await assert.rejects(verifyAccess(async()=>({data})),/app mismatch/)
  console.log("App lookup and five mismatched responses tested")

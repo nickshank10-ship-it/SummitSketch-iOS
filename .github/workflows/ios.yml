@@ -38,6 +38,8 @@ jobs:
     timeout-minutes: 28
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - run: |
           set -eo pipefail
           export HOMEBREW_NO_AUTO_UPDATE=1
@@ -65,13 +67,48 @@ jobs:
           fi
           bash beta.sh
           echo 'Upload completed. Checking Apple processing separately. If pending, use status with this build number instead of uploading again.'
-          STATUS_BUILD="$GITHUB_RUN_NUMBER" AFTER_UPLOAD=true node testflight.cjs
+  processing:
+    needs: compile
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.operation == 'upload' && needs.compile.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Verify Apple processing and tester assignment without re-uploading
+        env:
+          KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          STATUS_BUILD: ${{ github.run_number }}
+          AFTER_UPLOAD: 'true'
+        run: node testflight.cjs
   interface:
     if: github.event_name == 'push' || (inputs.operation != 'status' && inputs.operation != 'access')
     runs-on: ubuntu-latest
     timeout-minutes: 6
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Confirm SummitSketch access and unused build number before macOS
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.operation == 'upload'
+        env:
+          OPERATION: ${{ inputs.operation }}
+          KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          if [[ "$GITHUB_RUN_ATTEMPT" != 1 ]]; then
+            echo "::error::Check status before starting a fresh upload. Re-running an upload is disabled."
+            exit 1
+          fi
+          if [[ -z "$KEY" || -z "$ID" || -z "$ISSUER" ]]; then
+            echo "::error::Missing Apple credentials. Stopping before macOS."
+            exit 1
+          fi
+          node testflight.cjs access
       - run: |
           node tests/testflight.cjs
           node --experimental-strip-types tests/footprint.mjs

@@ -100,11 +100,22 @@ async function verifyAccess(get=apple){
  if(app?.type!=='apps'||app.id!==APP||app.attributes?.bundleId!==BUNDLE)
   throw Error('app mismatch')
 }
+async function checkUnusedBuild(number,get=apple){
+ if(!validNumber(number))throw Error('number')
+ const result=await get('builds',{'filter[app]':APP,'filter[version]':number,limit:'1','fields[builds]':'version'})
+ if(!Array.isArray(result?.data)||result.links?.next||result.data.length){
+  throw Error('occupied or uncertain')
+ }
+}
 async function main(){
  const env=process.env
  if(env.GITHUB_REPOSITORY!=='nickshank10-ship-it/SummitSketch-iOS'||env.GITHUB_REF!=='refs/heads/main'||env.GITHUB_EVENT_NAME!=='workflow_dispatch')throw Error('dispatch')
  if(process.argv[2]==='access'||env.OPERATION==='access'){
   await verifyAccess()
+  if(env.OPERATION==='upload'){
+   if(env.GITHUB_RUN_ATTEMPT!=='1')throw Error('retry')
+   await checkUnusedBuild(env.GITHUB_RUN_NUMBER)
+  }
   console.log('SummitSketch app record and bundle ID confirmed. Signing and upload permissions remain untested.')
   return
  }
@@ -119,8 +130,13 @@ async function main(){
   await wait(30000)
  }
 }
-module.exports={inspect,teamToken,verifyAccess}
+module.exports={inspect,teamToken,verifyAccess,checkUnusedBuild}
 if(require.main===module)main().catch(e=>{
+ if(['occupied or uncertain','retry'].includes(e.message)){
+  console.error('Upload stopped. Check the existing build with status. Use a fresh upload dispatch only if needed.')
+  process.exitCode=1
+  return
+ }
  const code=Number.isInteger(e.status)?' HTTP '+e.status:''
  console.error('Unable to confirm SummitSketch Apple access or TestFlight status.'+code+' Check the build number, authorized team credentials and API availability.')
  process.exitCode=1

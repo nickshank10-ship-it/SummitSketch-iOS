@@ -85,3 +85,9 @@ The comparison and printed report distinguish agreement at the marked points fro
 ### Gable pitch checks
 
 On an upright straight-on photo, mark either end of the gable base first, the opposite end second and the peak last. The base must span at least 40 image pixels with no more than 10% vertical displacement relative to its length. The peak must be above both ends, at least 8 pixels from the baseline and within 5% of the span from its midpoint along the base. These are screening heuristics for a symmetric gable. Use measured rectangle calibration for oblique images. Switching to hip removes active gable comparisons and clears a photo-derived pitch while retaining manual pitch entries. Older drafts without explicit pitch provenance and with saved gable readings are treated as photo-derived.
+
+### Upload and processing retries
+
+A manual upload checks credentials, the SummitSketch app identity and the proposed build number on Linux before starting macOS. The signing script repeats the Apple lookup before provisioning. A missing key, ambiguous response, previously used build number or repeated upload attempt stops the release. If an upload fails, check the build in App Store Connect before dispatching a fresh upload with a new run number.
+
+The separate processing job is read-only. If the upload succeeded, retry only the failed processing job or use the status operation with the original build number. A pending group assignment requires adding the processed build to SummitSketch Internal.

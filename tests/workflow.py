@@ -52,3 +52,20 @@ observed = dict(phone, name="iPhone SE (3rd generation)", udid="223EC9CF-EABB-42
 assert destination({runtime+"26-2":[observed]}) == observed["udid"]
 assert destination({runtime+"26-2":[observed,phone]}) == phone["udid"].upper()
 assert jobs['compile']['steps'][-1]['env']['OPERATION']=='${{ inputs.operation }}'
+
+preflight=jobs['interface']['steps'][1]
+assert preflight['if']==jobs['compile']['steps'][-1]['if']
+assert 'node testflight.cjs access' in preflight['run']
+assert 'AFTER_UPLOAD' not in jobs['compile']['steps'][-1]['run']
+for attempt, expected in [('1',b'Missing Apple credentials'),('2',b'Re-running an upload')]:
+    result=subprocess.run(['bash','-e','-c',preflight['run']],env=dict(env,GITHUB_RUN_ATTEMPT=attempt),capture_output=True)
+    assert result.returncode==1 and expected in result.stdout and b'FAKE_CANARY' not in result.stdout+result.stderr
+processing=jobs['processing']
+assert processing['needs']=='compile' and "needs.compile.result == 'success'" in processing['if']
+assert "inputs.operation == 'upload'" in processing['if']
+assert processing['runs-on']=='ubuntu-latest'
+assert len(processing['steps'])==2 and processing['steps'][1]['run']=='node testflight.cjs'
+assert processing['steps'][1]['env']['STATUS_BUILD']=='${{ github.run_number }}'
+assert processing['steps'][1]['env']['AFTER_UPLOAD']=='true'
+assert all(job['steps'][0]['with']['persist-credentials']=='false' for job in jobs.values())
+print('Pre-macOS credential gate, retry prevention and separate read-only processing passed')

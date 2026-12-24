@@ -8,6 +8,9 @@
 .roofplan td:first-child,.roofplan th:first-child{text-align:left}
 .roofplan svg{display:block;max-width:540px;margin:auto}
 @media print{.roofplan svg{max-width:370px}.roofplan{break-inside:avoid}}
+.wallgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.wallcard{border:1px solid #c7dede;border-radius:10px;padding:10px;font-size:14px;break-inside:avoid}.wallcard svg{display:block;max-width:300px;margin:auto}
+@media screen and (max-width:520px){.wallgrid{grid-template-columns:1fr}}
+@media print{.elevations{break-before:page}.wallcard svg{max-width:235px}}
 </style>
 <main><header><span><b>⌃</b> SummitSketch</span><button onclick="go(4)">Plans</button></header><nav></nav><div id="page"></div><div id="status" role=status></div></main>
 <script>
@@ -83,9 +86,77 @@ function mesh(){
 }
 // Port of Roof Measure Pro pitchFactor and sectionArea
 const pitchFactor=rise=>Math.sqrt(1+(rise/12)**2)
-function calc({w,d,h,p,o,open,waste,hip}){
+// The legacy open field is always the full building deduction. Keep old totals
+// unallocated until a user identifies which walls contain those openings.
+const wallNames=['Front','Right','Rear','Left']
+const cents=x=>Math.round(x*100)/100+0
+function elevationSchedule(model){
+ const {w,d,h,p,hip,open}=model
+ const walls=wallNames.map((name,i)=>{
+  const widthFt=i%2?d:w, riseFt=i%2&&!hip?d*p/24:0
+  const gableSqFt=riseFt*widthFt/2, grossSqFt=widthFt*h+gableSqFt
+  const openingsSqFt=model.byWall?.[i]??0
+  const profile=[[0,0],[widthFt,0],[widthFt,h]]
+  if(riseFt)profile.push([widthFt/2,h+riseFt])
+  profile.push([0,h])
+  return {name,widthFt,heightFt:h,riseFt,peakFt:h+riseFt,profile,gableSqFt,grossSqFt,openingsSqFt,remainingSqFt:grossSqFt-openingsSqFt}
+ })
+ const assigned=walls.reduce((sum,f)=>sum+f.openingsSqFt,0)
+ const unassignedSqFt=cents(open-assigned)
+ const grossSqFt=walls.reduce((sum,f)=>sum+f.grossSqFt,0)
+ const invalid=walls.find(f=>!Number.isFinite(f.openingsSqFt)||f.openingsSqFt<0||f.openingsSqFt>f.grossSqFt+1e-8)
+ let error=invalid?invalid.name+' openings exceed the available wall area or are invalid.':''
+ if(!error&&(!Number.isFinite(open)||open<0||unassignedSqFt<0||open>grossSqFt+1e-8))error='Review total opening area and wall assignments.'
+ for(const wall of walls)wall.netSqFt=error||unassignedSqFt>0?null:Math.max(0,wall.remainingSqFt)
+ return {walls,unassignedSqFt,grossSqFt,openingsSqFt:open,netSqFt:error?null:Math.max(0,grossSqFt-open),error}
+}
+function setDeduction(model,index,value){
+ if(!Number.isInteger(index)||index<0||index>4||!Number.isFinite(value)||value<0)return false
+ const amounts=wallNames.map((_,i)=>model.byWall?.[i]??0)
+ const oldRemainder=Math.max(0,cents(model.open-amounts.reduce((a,b)=>a+b,0)))
+ if(index<4)amounts[index]=cents(value)
+ model.byWall=amounts
+ model.open=cents(amounts.reduce((a,b)=>a+b,0)+(index===4?cents(value):oldRemainder))
+ return true
+}
+function allocateOpening(model,side,amount){
+ if(!Number.isInteger(side)||side<0||side>3||!Number.isFinite(amount))return false
+ const s=elevationSchedule(model),area=cents(amount)
+ if(area<=0||area>s.unassignedSqFt||area>s.walls[side].remainingSqFt+1e-8)return false
+ const updated=s.walls.map(w=>w.openingsSqFt)
+ updated[side]=cents(updated[side]+area)
+ model.byWall=updated
+ return true
+}
+function assignFromTotal(){
+ if(!allocateOpening(job,+$('destWall').value,+$('moveArea').value))return note('Check the amount available and the wall area.')
+ save();render();note('Opening assigned. Total deduction unchanged.')
+}
+function openingEditor(model){
+ const schedule=elevationSchedule(model)
+ const fields=[...wallNames,'Unassigned'].map((side,i)=>{
+  const amount=i===4?schedule.unassignedSqFt:schedule.walls[i].openingsSqFt
+  return '<label>'+side+' openings · ft²<input type=number step=any min=0 inputmode=decimal value="'+amount+'" onchange="if(setDeduction(job,'+i+',+this.value))save();render()"></label>'
+ }).join('')
+ const transfer=schedule.unassignedSqFt>0?'<div class=hide><p>Assign existing openings without changing the total</p><div class=grid><label>Move area · ft²<input id=moveArea type=number min=0 step=any value="'+schedule.unassignedSqFt+'"></label><label>To elevation<select id=destWall>'+wallNames.map((name,i)=>'<option value="'+i+'">'+name+'</option>').join('')+'</select></label></div><button onclick="assignFromTotal()">Assign area</button></div>':''
+ return '<section><h3>Windows and doors</h3><p>Enter each deduction once. Use Assign area to move unassigned deductions to a wall. Photo traces add to the chosen wall.</p><div class=grid>'+fields+'</div><p>Total openings · '+fmt(model.open)+' ft²</p>'+transfer+(schedule.error?'<div class=warn>'+schedule.error+'</div>':'')+'</section>'
+}
+function wallReport(model){
+ const s=elevationSchedule(model)
+ const cards=s.walls.map(f=>{
+  const scale=Math.min(250/f.widthFt,125/f.peakFt)
+  const points=f.profile.map(([x,y])=>[150+(x-f.widthFt/2)*scale,143-y*scale].join(',')).join(' ')
+  const base=143-f.heightFt*scale
+  const line=f.riseFt?'<line x1="'+(150-f.widthFt*scale/2)+'" x2="'+(150+f.widthFt*scale/2)+'" y1="'+base+'" y2="'+base+'" stroke="#487985" stroke-dasharray="5 4"/>':''
+  return '<div class=wallcard><b>'+f.name+'</b><svg viewBox="0 0 300 178" width="100%" role="img" aria-label="'+f.name+' wall outline"><polygon points="'+points+'" fill="#d5f4ee" stroke="#134457" stroke-width="2"/>'+line+'<text x="150" y="168" text-anchor="middle" font-size="17" fill="#143748">'+fmt(f.widthFt)+' ft</text></svg><div>Height · '+fmt(f.heightFt)+' ft'+(f.riseFt?' &nbsp; Peak · '+fmt(f.peakFt)+' ft':'')+'</div><div>Gross · '+fmt(f.grossSqFt)+' ft²</div><div>Openings · '+fmt(f.openingsSqFt)+' ft²</div><b>'+(f.netSqFt===null?'Net pending':'Net · '+fmt(f.netSqFt)+' ft²')+'</b></div>'
+ }).join('')
+ return '<section class=elevations><span class=tag>Exterior elevations</span><p>Wall outlines exclude roof overhangs. Opening locations are not shown.</p>'+(s.unassignedSqFt?'<p class=warn>'+fmt(s.unassignedSqFt)+' ft² of openings remain unassigned. The building total includes this deduction.</p>':'')+'<div class=wallgrid>'+cards+'</div><p>Gross '+fmt(s.grossSqFt)+' ft² − openings '+fmt(s.openingsSqFt)+' ft²</p><b>Net exterior · '+fmt(s.netSqFt)+' ft²</b></section>'
+}
+
+function calc(model){
+ const {w,d,h,p,o,open,waste,hip}=model
  let W=w+2*o,D=d+2*o,s=p/12,f=pitchFactor(p),area=W*D*f,gross=2*(w+d)*h+(hip?0:d*d*s/2)
- return {W,D,area,gross,net:gross-open,ridge:hip?W-D:W,eave:hip?2*(W+D):2*W,rake:hip?0:2*D*f,hips:hip?2*D*Math.sqrt(2+s*s):0,order:area*(1+waste/100)/100,valid:w>0&&d>0&&h>0&&p>0&&p<=36&&o*s<h&&(!hip||w>=d)&&gross>=open}
+ return {W,D,area,gross,net:gross-open,ridge:hip?W-D:W,eave:hip?2*(W+D):2*W,rake:hip?0:2*D*f,hips:hip?2*D*Math.sqrt(2+s*s):0,order:area*(1+waste/100)/100,valid:w>0&&d>0&&h>0&&p>0&&p<=36&&o*s<h&&(!hip||w>=d)&&!elevationSchedule(model).error}
 }
 function geometry({w,d,h,o,p,hip}){
  let x=w/2,y=d/2,z=h+y*p/12,r=hip?x-y:x+o,u=h-o*p/12
@@ -190,9 +261,9 @@ function render(){
  if(tab===1||tab===3){
  if(m.valid)h+='<section class=hero><div class=row><small>3D  /  '+(job.hip?'HIP':'GABLE')+'</small><small class=hide>Drag to rotate ↻</small></div><canvas id=model width=900 height=420></canvas><div class=row>'+[['Roof ft²',m.area],['Squares',m.area/100],['Net wall ft²',m.net]].map(([l,v])=>'<div><small>'+l+'</small><b>'+fmt(v)+'</b></div>').join('')+'</div></section>'
  else h+='<p class=warn>Enter positive width, depth, height and pitch up to 36/12. Hip width must equal or exceed depth. Check openings and overhang.</p>'
- if(tab===1)h+='<section><h3>Building dimensions</h3><p>One rectangular structure. Ridge parallel to the front. Equal overhangs. Height to roof line at wall.</p><select aria-label="Roof type" onchange="change(\'hip\',this.selectedIndex===1)"><option>Gable</option><option '+(job.hip?'selected':'')+'>Hip</option></select><br><div class=grid>'+[['w','Front width · ft'],['d','Side depth · ft'],['h','Wall height · ft'],['p','Pitch · rise / 12'],['o','Overhang · ft'],['open','Openings · ft²'],['waste','Waste · %']].map(a=>field(...a)).join('')+'</div></section>'+tracePanel(false)
+ if(tab===1)h+='<section><h3>Building dimensions</h3><p>One rectangular structure. Ridge parallel to the front. Equal overhangs. Height to roof line at wall.</p><select aria-label="Roof type" onchange="change(\'hip\',this.selectedIndex===1)"><option>Gable</option><option '+(job.hip?'selected':'')+'>Hip</option></select><br><div class=grid>'+[['w','Front width · ft'],['d','Side depth · ft'],['h','Wall height · ft'],['p','Pitch · rise / 12'],['o','Overhang · ft'],['waste','Waste · %']].map(a=>field(...a)).join('')+'</div></section>'+openingEditor(job)+tracePanel(false)
  if(tab===3&&m.valid){
- h+='<section><span class=tag>Preliminary takeoff · '+new Date().toLocaleDateString()+'</span><p>Field verification required. One rectangle only. No valleys, additions or dormers.</p><div class=warn>'+satellite(m)+'</div>'+[['Width × depth × height',[job.w,job.d,job.h].join(' × ')+' ft'],['Pitch',job.p+'/12'],['Overhang',job.o+' ft'],['Roof plan',fmt(m.W*m.D)+' ft²'],['Order incl. '+job.waste+'% waste',fmt(m.order)+' SQ'],['Ridge',fmt(m.ridge)+' ft'],['Eaves',fmt(m.eave)+' ft'],['Rakes',fmt(m.rake)+' ft'],['Hips',fmt(m.hips)+' ft'],['Front / rear each',fmt(job.w*job.h)+' ft²'],['Left / right each',fmt(m.gross/2-job.w*job.h)+' ft²'],['Gross walls',fmt(m.gross)+' ft²'],['Openings',fmt(job.open)+' ft²']].map(([a,b])=>'<div class="line row">'+a+'<b>'+b+'</b></div>').join('')+'<p>Photo readings (history) · '+esc(job.log.join(' · ')||'No ground traces')+'</p></section>'+roofPlan(job)+'<div class="row hide"><button class=primary onclick="printIt()">Print / PDF</button><button onclick="exportIt(1)">3D OBJ</button><button onclick="exportIt(2)">Sketch XML</button><button onclick="exportIt(3)">Data JSON</button></div><p>Experimental wall footprint XML only. Xactimate ESX import pending.</p>'
+ h+='<section><span class=tag>Preliminary takeoff · '+new Date().toLocaleDateString()+'</span><p>Field verification required. One rectangle only. No valleys, additions or dormers.</p><div class=warn>'+satellite(m)+'</div>'+[['Width × depth × height',[job.w,job.d,job.h].join(' × ')+' ft'],['Pitch',job.p+'/12'],['Overhang',job.o+' ft'],['Roof plan',fmt(m.W*m.D)+' ft²'],['Order incl. '+job.waste+'% waste',fmt(m.order)+' SQ'],['Ridge',fmt(m.ridge)+' ft'],['Eaves',fmt(m.eave)+' ft'],['Rakes',fmt(m.rake)+' ft'],['Hips',fmt(m.hips)+' ft'],['Front / rear each',fmt(job.w*job.h)+' ft²'],['Left / right each',fmt(m.gross/2-job.w*job.h)+' ft²'],['Gross walls',fmt(m.gross)+' ft²'],['Openings',fmt(job.open)+' ft²']].map(([a,b])=>'<div class="line row">'+a+'<b>'+b+'</b></div>').join('')+'<p>Photo readings (history) · '+esc(job.log.join(' · ')||'No ground traces')+'</p></section>'+roofPlan(job)+wallReport(job)+'<div class="row hide"><button class=primary onclick="printIt()">Print / PDF</button><button onclick="exportIt(1)">3D OBJ</button><button onclick="exportIt(2)">Sketch XML</button><button onclick="exportIt(3)">Data JSON</button></div><p>Experimental wall footprint XML only. Xactimate ESX import pending.</p>'
  }}
  if(tab===2){selected=8;h+='<section><h2>Satellite cross-check</h2><p>Use a current, licensed overhead image with a visible scale bar. Compare outer roof edges, including overhangs. Oblique imagery distorts lengths.</p>'+pick(8,'Choose satellite image')+'<label>Source and imagery date<input value="'+esc(job.source)+'" onchange="change(\'source\',this.value)"></label></section>'+tracePanel(true)+'<p class=warn>'+(m.valid?satellite(m):'Complete dimensions first')+'</p>'}
  if(tab===4)h='<h2>Monthly plans</h2><p>Beta preview · no purchases or charges.</p>'+[['Field','5 reports','49.99'],['Pro','12 reports','99.99'],['Unlimited','Unlimited reports','199.99']].map(([a,b,c])=>'<section class=row><div><h3>'+a+'</h3>'+b+'</div><h2>$'+c+'</h2></section>').join('')+(bridge?'<button onclick="bridge.postMessage({action:\'plans\'})">Check Apple prices</button>':'')
@@ -272,7 +343,7 @@ function tracePanel(sat){
   guide='<p>Use one flat wall. Choose a large measured rectangle with level top and vertical sides. Tap top left, top right, bottom right, bottom left. Then tap '+measurement+' on that same plane. Avoid projecting eaves or recessed windows.</p><div class=grid><label>Reference width · ft<input type=number step=any min=0 value="'+reference+'" onchange="reference=+this.value"></label><label>Reference height · ft<input type=number step=any min=0 value="'+refHeight+'" onchange="refHeight=+this.value"></label></div>'
  }else if(!sat&&target==='p')guide='<p>Face the gable straight on. Tap '+measurement+'.</p>'
  else guide='<label>Known '+(sat?'scale bar':'reference')+' length · ft<input type=number min=0 step=any value="'+reference+'" onchange="reference=+this.value"></label><p>Tap both ends of the reference, then '+(sat?'three consecutive outer roof corners, front edge first':measurement+'. Use a straight-on view and keep all points in the same plane')+'.</p>'
- return '<section><h3>Measure from image</h3>'+controls+guide+'<canvas id=trace></canvas><div class=row><button onclick="points.pop();setupTrace()">Undo</button><span id=step></span><button class=primary onclick="applyTrace()">Apply</button></div></section>'
+ return '<section><h3>Measure from image</h3>'+controls+(!sat&&target==='open'?'<label>Deduct from<select id="deductWall"><option value="">Choose elevation</option>'+wallNames.map((name,i)=>'<option value="'+i+'" '+(selected===2*i?'selected':'')+'>'+name+'</option>').join('')+'</select></label>':'')+guide+'<canvas id=trace></canvas><div class=row><button onclick="points.pop();setupTrace()">Undo</button><span id=step></span><button class=primary onclick="applyTrace()">Apply</button></div></section>'
 }
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])
 function setupTrace(){
@@ -303,12 +374,21 @@ function applyTrace(){
  let v=corrected?wallTrace(points,reference,refHeight,target):readTrace(points,reference,tab===2?'sat':target)
  if(corrected&&(!Number.isFinite(v)||v<=0||v>10000||(target==='p'&&v>36)))return note('Check the measured rectangle, corner order and target alignment. Move closer or use a larger reference.')
  if(!v)return note('Check scale, point spacing and square corners.')
+ const opening=tab!==2&&target==='open'
+ const side=opening?$('deductWall').value:''
+ if(opening&&side==='')return note('Choose the elevation containing this opening.')
+ if(opening&&(!Number.isFinite(v)||cents(v)<=0))return note('Check the opening dimensions.')
  if(corrected){
   job.wallReadings??=[]
-  job.wallReadings.push({view:views[selected],imagePixels:[$('trace').width,$('trace').height],referenceFt:[reference,refHeight],points,target,value:v})
+  job.wallReadings.push({view:views[selected],imagePixels:[$('trace').width,$('trace').height],referenceFt:[reference,refHeight],points,target,value:v,...(opening?{wall:wallNames[+side]}:{})})
  }
  if(tab===2)job.sat=v
- else{job[target]=Math.round(100*(v+(target==='open'?job.open:0)))/100;job.log.push(views[selected]+(corrected?' (perspective corrected) ':' ')+target+' '+fmt(v))}
+ else if(opening){
+  const i=+side
+  setDeduction(job,i,(job.byWall?.[i]??0)+v)
+  job.log.push(views[selected]+' photo · '+wallNames[i]+' opening '+fmt(v)+' ft²')
+ }
+ else{job[target]=cents(v);job.log.push(views[selected]+(corrected?' (perspective corrected) ':' ')+target+' '+fmt(v))}
  points=[];save();render();note('Applied · '+(Array.isArray(v)?v.map(fmt).join(' × ')+' ft':fmt(v)))
 }
 function printIt(){if(bridge)bridge.postMessage({action:'print'});else window.print()}
@@ -321,7 +401,7 @@ function sketch({w,d,h}){
 }
 function exportIt(i){
  let {v,faces,roof}=geometry(job),ext=['','obj','xml','json'][i]
- let data=i===1?'# SummitSketch, feet, Z up\n'+v.map(p=>'v '+p.join(' ')).concat([...faces,...roof].map(f=>'f '+f.map(x=>x+1).join(' '))).join('\n'):i===2?sketch(job):JSON.stringify({units:'ft',job,quantities:calc(job),roofSchedule:roofSchedule(job),mesh:{v,faces,roof}},null,2)
+ let data=i===1?'# SummitSketch, feet, Z up\n'+v.map(p=>'v '+p.join(' ')).concat([...faces,...roof].map(f=>'f '+f.map(x=>x+1).join(' '))).join('\n'):i===2?sketch(job):JSON.stringify({units:'ft',job,quantities:calc(job),roofSchedule:roofSchedule(job),elevations:elevationSchedule(job),mesh:{v,faces,roof}},null,2)
  if(bridge)return bridge.postMessage({action:ext,text:data})
  let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data]));a.download='SummitSketch.'+ext;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
 }

@@ -25,3 +25,9 @@ The manual workflow checks that Xcode supports internal-only exports and verifie
 For a single rectangular building, the printable report includes the roof perimeter with overhangs, ridge and hip geometry and a table of projected and sloped areas before waste. The front is at the bottom. Data JSON includes roofSchedule with facet IDs, zero-based mesh vertex references, surface and plan areas in square feet, squares and unique edges in feet. Shared edges reference both adjoining facet IDs. A square hip roof has one shared peak and no ridge segment. The model checks the facet areas and edge totals against the separate takeoff formulas. This checks internal agreement only. Field measurements still require verification.
 
 Run node tests/roof.cjs for 216 combinations of shape, pitch and overhang, including square and nearly square footprints, and JSON and OBJ export checks.
+
+## Exterior elevations
+
+The report and JSON export contain four wall profiles. Coordinates use local feet from each elevation's lower left, viewed from outside. Gable rise is measured at the wall plane. Width and wall height exclude roof overhangs. Opening deductions describe areas only, without assumed locations.
+
+Older projects retain a single unassigned opening deduction. Assign area moves all or part of that deduction to a wall without changing the building total. Editing a wall amount or tracing a new opening changes the total. Select the wall for corner photographs. Per-wall net areas remain pending until the unassigned balance is zero. Invalid wall deductions prevent a report. Run node tests/elevations.cjs for wall outlines, assignment, legacy drafts and export checks.

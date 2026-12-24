@@ -47,3 +47,14 @@ with sync_playwright() as pw:
  assert p.locator('.roofplan').is_visible()
  assert p.locator('.roofplan svg').bounding_box()['height']>0
  print('Roof plan and facet table available in screen and print layouts')
+ assert p.locator('.elevations svg').count()==4
+ p.emulate_media(media='screen')
+ p.get_by_role('button',name='Model',exact=True).click()
+ p.locator('#destWall').select_option('0')
+ p.get_by_role('button',name='Assign area',exact=True).click()
+ assert float(p.get_by_label('Front openings · ft²').input_value())==135
+ assert float(p.get_by_label('Unassigned openings · ft²').input_value())==0
+ p.get_by_role('button',name='Report',exact=True).click()
+ assert p.locator('.wallcard').count()==4
+ assert 'Net pending' not in p.inner_text('body')
+ assert not errors,errors

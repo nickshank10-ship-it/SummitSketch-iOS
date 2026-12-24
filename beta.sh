@@ -7,6 +7,9 @@ umask 077
    "${GITHUB_EVENT_NAME:-}" == workflow_dispatch ]] || { echo "Manual SummitSketch main release required."; exit 1; }
 : "${RUNNER_TEMP:?}" "${KEY:?Missing Apple credentials}" "${ISSUER:?}" "${ID:?}" "${GITHUB_RUN_NUMBER:?}"
 [[ "$ID" =~ ^[A-Za-z0-9]+$ && "$GITHUB_RUN_NUMBER" =~ ^[1-9][0-9]*$ ]] || exit 1
+# Verify access and the resolved release target before writing a key or allowing provisioning.
+node testflight.cjs access
+env -u KEY -u ID -u ISSUER xcodebuild -scheme SummitSketch -configuration Release -destination 'generic/platform=iOS' -showBuildSettings -json | python3 verify_archive.py --settings
 folder=$(mktemp -d "$RUNNER_TEMP/summit.XXXXXXXX")
 key="$folder/AuthKey_$ID.p8"
 trap 'rm -f "$key" "$folder/help"; rmdir "$folder"' EXIT

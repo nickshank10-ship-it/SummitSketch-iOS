@@ -1,4 +1,6 @@
 """Validate the actual iOS archive before enabling SummitSketch internal upload."""
+import json
+import sys
 import os
 import plistlib
 from pathlib import Path
@@ -10,6 +12,19 @@ BUNDLE = "com.nickshank.summitsketch"
 def check(condition, reason):
     if not condition:
         raise ValueError(reason)
+
+
+def check_settings(rows):
+    check(isinstance(rows, list) and len(rows) == 1, "Expected one release target")
+    row = rows[0]
+    check(row.get("target") == "SummitSketch", "Unexpected release target")
+    settings = row.get("buildSettings", {})
+    expected = dict(PRODUCT_BUNDLE_IDENTIFIER=BUNDLE, DEVELOPMENT_TEAM=TEAM,
+                    CONFIGURATION="Release", PLATFORM_NAME="iphoneos",
+                    FULL_PRODUCT_NAME="SummitSketch.app", MARKETING_VERSION="0.1.0",
+                    PRODUCT_TYPE="com.apple.product-type.application")
+    for name, value in expected.items():
+        check(settings.get(name) == value, "Unexpected release setting " + name)
 
 
 def options(root, build, source):
@@ -35,5 +50,9 @@ def options(root, build, source):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--settings"]:
+        check_settings(json.load(sys.stdin))
+        print("SummitSketch release target and team confirmed.")
+        sys.exit(0)
     config = options(Path("Summit.xcarchive"), os.environ["GITHUB_RUN_NUMBER"], Path("App/index.html"))
     Path("export.plist").write_bytes(plistlib.dumps(config))

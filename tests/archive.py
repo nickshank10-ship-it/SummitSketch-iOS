@@ -42,3 +42,21 @@ with tempfile.TemporaryDirectory() as temp:
     (app / 'index.html').write_bytes(b'old')
     rejected()
     print('Internal export settings verified. All 12 invalid archive fixtures rejected.')
+
+from verify_archive import check_settings
+settings = dict(PRODUCT_BUNDLE_IDENTIFIER=BUNDLE, DEVELOPMENT_TEAM=TEAM,
+                CONFIGURATION="Release", PLATFORM_NAME="iphoneos",
+                FULL_PRODUCT_NAME="SummitSketch.app", MARKETING_VERSION="0.1.0",
+                PRODUCT_TYPE="com.apple.product-type.application")
+target = dict(target="SummitSketch", buildSettings=settings)
+check_settings([target])
+bad = [[], [target, target], [dict(target, target="Other")]]
+for name in settings:
+    bad.append([dict(target, buildSettings={**settings, name:"wrong"})])
+for rows in bad:
+    try:
+        check_settings(rows)
+    except ValueError:
+        continue
+    raise AssertionError("Unexpected signing target accepted")
+print(f'All {len(bad)} invalid release target fixtures rejected before provisioning.')

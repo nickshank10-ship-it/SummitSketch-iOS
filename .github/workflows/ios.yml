@@ -6,7 +6,7 @@ on:
       operation:
         type: choice
         description: SummitSketch beta action
-        options: [compile, upload, status]
+        options: [compile, access, upload, status]
         default: compile
         required: true
       build:
@@ -17,18 +17,19 @@ permissions:
   contents: read
 jobs:
   status:
-    if: github.event_name == 'workflow_dispatch' && inputs.operation == 'status' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && (inputs.operation == 'status' || inputs.operation == 'access') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Read internal TestFlight status only
+      - name: Read SummitSketch app access or internal build status
         env:
           KEY: ${{ secrets.ASC_PRIVATE_KEY }}
           ID: ${{ secrets.ASC_KEY_ID }}
           ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          OPERATION: ${{ inputs.operation }}
           STATUS_BUILD: ${{ inputs.build }}
         run: node testflight.cjs
   compile:
@@ -59,7 +60,7 @@ jobs:
           echo 'Upload completed. Checking Apple processing separately. If pending, use status with this build number instead of uploading again.'
           STATUS_BUILD="$GITHUB_RUN_NUMBER" AFTER_UPLOAD=true node testflight.cjs
   interface:
-    if: github.event_name == 'push' || inputs.operation != 'status'
+    if: github.event_name == 'push' || (inputs.operation != 'status' && inputs.operation != 'access')
     runs-on: ubuntu-latest
     timeout-minutes: 6
     steps:

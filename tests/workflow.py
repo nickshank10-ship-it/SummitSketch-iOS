@@ -17,3 +17,11 @@ result=subprocess.run([shutil.which('node'),'testflight.cjs'],env=env,capture_ou
 assert result.returncode==1 and b'FAKE_CANARY' not in result.stderr+result.stdout
 assert b'Unable to confirm' in result.stderr
 print('Workflow gates and missing credentials check passed')
+assert "inputs.operation == 'access'" in jobs['status']['if']
+assert "inputs.operation != 'access'" in jobs['interface']['if']
+assert jobs['status']['steps'][-1]['env']['OPERATION']=='${{ inputs.operation }}'
+beta=Path('beta.sh').read_text()
+assert beta.index('node testflight.cjs access') < beta.index('verify_archive.py --settings') < beta.index('mktemp') < beta.index('-allowProvisioningUpdates')
+result=subprocess.run([shutil.which('node'),'testflight.cjs','access'],env=dict(env,ID='fixture',ISSUER='fixture'),capture_output=True)
+assert result.returncode==1 and b'FAKE_CANARY' not in result.stderr+result.stdout
+print('Read-only access isolation and pre-provisioning order passed')

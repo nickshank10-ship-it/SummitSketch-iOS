@@ -59,3 +59,9 @@ Run node --experimental-strip-types tests/footprint.mjs on Node 22.6+ or Node 24
 The initial scan message carries a token and frame count. The iOS controller pulls one JPEG at a time from the WebView and awaits its temporary file write before requesting another. A scan uses the ground photos selected at start, even if a photo is replaced during staging. Starting another project waits until the scan finishes. The WebView still holds the working draft. This change only bounds the amount of photo data transferred per call.
 
 Run `node tests/capture.cjs` for the simulated bridge. On a supported iPhone, test a full perimeter with overlapping images, compare peak memory during staging, verify a USDZ opens, and check that an unsuccessful scan permits retry. The simulated tests do not verify native memory use, model quality or scale.
+
+### Verify access before signing
+
+The manual **access** operation checks the configured App Store Connect key against only the SummitSketch app record and its bundle identifier. It runs on Linux without Xcode, provisioning, or upload. A successful lookup confirms read access only. Use it only with credentials authorized for SummitSketch and available no-cost runner capacity.
+
+The **upload** operation repeats the lookup and checks the resolved Xcode Release target, bundle, team, device platform, product and marketing version before writing the temporary key or allowing provisioning. A mismatch stops the command. Neither check establishes that Apple will accept a signature or make the build available to internal testers.

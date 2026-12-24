@@ -92,9 +92,20 @@ async function inspect(number,get=apple,now=Date.now()){
  }
  return partial?'UNKNOWN':count?'EMPTY':'NO_GROUP'
 }
+async function verifyAccess(get=apple){
+ const result=await get('apps/'+APP,{'fields[apps]':'bundleId'})
+ const app=result?.data
+ if(app?.type!=='apps'||app.id!==APP||app.attributes?.bundleId!==BUNDLE)
+  throw Error('app mismatch')
+}
 async function main(){
  const env=process.env
  if(env.GITHUB_REPOSITORY!=='nickshank10-ship-it/SummitSketch-iOS'||env.GITHUB_REF!=='refs/heads/main'||env.GITHUB_EVENT_NAME!=='workflow_dispatch')throw Error('dispatch')
+ if(process.argv[2]==='access'||env.OPERATION==='access'){
+  await verifyAccess()
+  console.log('SummitSketch app record and bundle ID confirmed. Signing and upload permissions remain untested.')
+  return
+ }
  const number=env.STATUS_BUILD
  if(!validNumber(number))throw Error('number')
  const attempts=env.AFTER_UPLOAD==='true'?5:1
@@ -106,9 +117,9 @@ async function main(){
   await wait(30000)
  }
 }
-module.exports={inspect,teamToken}
+module.exports={inspect,teamToken,verifyAccess}
 if(require.main===module)main().catch(e=>{
  const code=Number.isInteger(e.status)?' HTTP '+e.status:''
- console.error('Unable to confirm SummitSketch TestFlight status.'+code+' Check the build number, authorized team credentials and API availability.')
+ console.error('Unable to confirm SummitSketch Apple access or TestFlight status.'+code+' Check the build number, authorized team credentials and API availability.')
  process.exitCode=1
 })

@@ -1,4 +1,4 @@
-const {inspect,teamToken}=require('../testflight.cjs')
+const {inspect,teamToken,verifyAccess}=require('../testflight.cjs')
 const assert=require('node:assert/strict')
 const crypto=require('node:crypto')
 const {privateKey,publicKey}=crypto.generateKeyPairSync('ec',{namedCurve:'prime256v1'})
@@ -41,6 +41,9 @@ async function check(expected,mutate=()=>{},testers=[{type:'betaTesters',id:'tes
  checks++
 }
 async function test(){
+ await verifyAccess(async(path,params)=>{assert.equal(path,"apps/6851378373");assert.deepEqual(params,{"fields[apps]":"bundleId"});return {data:links[0]}})
+ for(const data of [null,[],{...links[0],id:"other"},{...links[0],type:"other"},{...links[0],attributes:{bundleId:"other"}}])await assert.rejects(verifyAccess(async()=>({data})),/app mismatch/)
+ console.log("App lookup and five mismatched responses tested")
  await check('ASSIGNED')
  await check('EMPTY',()=>{},[])
  await check('WAITING',r=>r.data=[])

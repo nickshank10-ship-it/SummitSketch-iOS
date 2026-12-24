@@ -40,3 +40,10 @@ with sync_playwright() as pw:
  p.get_by_role('button',name='Report',exact=True).click()
  assert 'perspective corrected' in p.inner_text('body')
  assert not errors,errors
+ assert p.locator('.roofplan polygon').count()==2
+ assert p.locator('.roofplan tbody tr').count()==2
+ assert p.evaluate('document.body.scrollWidth')<=390
+ p.emulate_media(media='print')
+ assert p.locator('.roofplan').is_visible()
+ assert p.locator('.roofplan svg').bounding_box()['height']>0
+ print('Roof plan and facet table available in screen and print layouts')

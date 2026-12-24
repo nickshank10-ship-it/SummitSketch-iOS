@@ -3,6 +3,11 @@
 *{box-sizing:border-box}body{margin:0;background:#eef3f4;color:#112f3c;font:15px/1.45 -apple-system,BlinkMacSystemFont,Arial,sans-serif}main{max-width:900px;margin:auto;padding:15px}header,.row,nav{display:flex;align-items:center;justify-content:space-between;gap:6px}header{font-size:22px;font-weight:750;letter-spacing:-1px;margin:7px 0 18px}header b{color:#008773}button,.pick{border:0;border-radius:11px;background:#dcebea;color:#15575b;cursor:pointer;font:600 14px inherit;font-family:inherit;font-weight:600;padding:12px;min-height:44px}button:hover,.pick:hover{background:#bde6de}.on,.primary{background:#103646!important;color:white}nav{margin:15px 0;gap:2px}nav button{flex:1;padding:9px 4px;font-size:13px}section{background:white;padding:17px;margin:12px 0;border:1px solid #dae5e7;border-radius:18px;break-inside:avoid}h2,h3{margin:0 0 9px;letter-spacing:-.5px}p,small,label{color:#516a75}p{margin:6px 0 14px}small,label{font-size:13px}input,select{display:block;width:100%;font:inherit;font-size:16px;color:#122f3b;border:1px solid #cfdee2;border-radius:9px;padding:10px;background:#f7fafb;margin-top:4px}input[type=file]{display:none}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.hero{background:#0b2738 radial-gradient(#244655 1px,transparent 1px) 0 0/18px 18px;color:#fff;border:0}.hero small{color:#7ae8d2}.hero b{font-size:22px;display:block}canvas,img{width:100%;display:block;border-radius:9px}canvas{touch-action:none}.shot{height:102px;object-fit:cover;margin-bottom:7px}.pick{display:block;text-align:center}.row{flex-wrap:wrap}.line{border-bottom:1px solid #e6eded;padding:9px 0}.tag{color:#007264;letter-spacing:1.6px;font-weight:700;font-size:11px;text-transform:uppercase}.warn{background:#fff2d9;color:#815117;padding:12px;border-radius:11px;font-size:14px}#status{position:sticky;bottom:8px;color:white;background:#006759;border-radius:12px;padding:10px}#status:empty{display:none}#trace{touch-action:manipulation}
 @media(min-width:680px){.grid{grid-template-columns:repeat(4,minmax(0,1fr))}main{padding:25px}}
 @media print{button,nav,.hide,#status{display:none!important}body{background:white}section{margin:5px;padding:8px}.hero,.hero small{color:black;background:white}canvas{max-height:210px;object-fit:contain}}
+.roofplan table{width:100%;font-size:clamp(11px,3.2vw,15px);font-variant-numeric:tabular-nums;border-collapse:collapse;margin:8px 0}
+.roofplan td,.roofplan th{text-align:right;padding:7px 1px;border-bottom:1px solid #d2e4e7}
+.roofplan td:first-child,.roofplan th:first-child{text-align:left}
+.roofplan svg{display:block;max-width:540px;margin:auto}
+@media print{.roofplan svg{max-width:370px}.roofplan{break-inside:avoid}}
 </style>
 <main><header><span><b>⌃</b> SummitSketch</span><button onclick="go(4)">Plans</button></header><nav></nav><div id="page"></div><div id="status" role=status></div></main>
 <script>
@@ -83,15 +88,80 @@ function calc({w,d,h,p,o,open,waste,hip}){
  return {W,D,area,gross,net:gross-open,ridge:hip?W-D:W,eave:hip?2*(W+D):2*W,rake:hip?0:2*D*f,hips:hip?2*D*Math.sqrt(2+s*s):0,order:area*(1+waste/100)/100,valid:w>0&&d>0&&h>0&&p>0&&p<=36&&o*s<h&&(!hip||w>=d)&&gross>=open}
 }
 function geometry({w,d,h,o,p,hip}){
- let x=w/2,y=d/2,z=h+y*p/12,r=hip?x-y:x,u=h-o*p/12
+ let x=w/2,y=d/2,z=h+y*p/12,r=hip?x-y:x+o,u=h-o*p/12
  let loop=(a,b,t)=>[[-a,-b,t],[a,-b,t],[a,b,t],[-a,b,t]]
  let v=[...loop(x,y,0),...loop(x,y,h),...loop(x+o,y+o,u),[-r,0,z],[r,0,z],[-x,0,z],[x,0,z]]
  let faces=[[0,3,2,1],[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7]]
  if(!hip)faces.push([5,6,15],[7,4,14])
  let roof=[[8,9,13,12],[10,11,12,13]]
- if(hip)roof.push([9,10,13],[11,8,12])
+ if(hip&&w===d){
+  // A pyramidal hip has one apex. Do not write a degenerate ridge.
+  v.length=13
+  roof=[[8,9,12],[10,11,12],[9,10,12],[11,8,12]]
+ }else if(hip)roof.push([9,10,13],[11,8,12])
  return {v,faces,roof}
 }
+// Calculate each plane directly from the same vertices used by the OBJ exporter.
+// Newell's area vector gives both the surface area and horizontal projection.
+function roofSchedule(model){
+ const summary=calc(model)
+ if(!summary.valid)throw Error('Complete dimensions before calculating facets.')
+ const {v,roof}=geometry(model)
+ const lengths={eave:0,hip:0,rake:0,ridge:0},edges=new Map()
+ const planes=roof.map((face,i)=>{
+  const vector=[0,0,0]
+  for(let j=0;j<face.length;j++){
+   const a=face[j],b=face[(j+1)%face.length],u=v[a],w=v[b]
+   for(let k=0;k<3;k++){
+    const l=(k+1)%3,n=(k+2)%3
+    vector[k]+=(u[l]-w[l])*(u[n]+w[n])/2
+   }
+   const key=[Math.min(a,b),Math.max(a,b)].join('-')
+   if(!edges.has(key)){
+    const type=a<12&&b<12?'eave':a>=12&&b>=12?'ridge':model.hip?'hip':'rake'
+    const lengthFt=Math.hypot(...u.map((x,k)=>x-w[k]))
+    if(!(lengthFt>0))throw Error('Zero-length roof edge')
+    edges.set(key,{vertices:[a,b],type,lengthFt,planes:[]})
+    lengths[type]+=lengthFt
+   }
+   edges.get(key).planes.push(i+1)
+  }
+  const areaSqFt=Math.hypot(...vector)
+  if(!(vector[2]>0))throw Error('Invalid facet orientation')
+  return {id:i+1,side:['Front','Rear','Right','Left'][i],vertices:face,areaSqFt,planSqFt:vector[2],squares:areaSqFt/100}
+ })
+ const almost=(a,b)=>Math.abs(a-b)<=1e-8*Math.max(1,b)
+ const lines=Array.from(edges.values())
+ if(!almost(planes.reduce((n,f)=>n+f.areaSqFt,0),summary.area)||
+    !almost(planes.reduce((n,f)=>n+f.planSqFt,0),summary.W*summary.D)||
+    !almost(lengths.eave,summary.eave)||!almost(lengths.hip,summary.hips)||
+    !almost(lengths.rake,summary.rake)||!almost(lengths.ridge,summary.ridge)||
+    lines.some(e=>e.planes.length!==(['hip','ridge'].includes(e.type)?2:1)))
+    throw Error('Roof mesh and takeoff disagree')
+ return {planes,edges:lines}
+}
+function roofPlan(model){
+ const {planes,edges}=roofSchedule(model),{v}=geometry(model),{W,D}=calc(model)
+ const scale=Math.min(460/W,292/D)
+ const xy=k=>[272+scale*v[k][0],190-scale*v[k][1]]
+ const label=(x,y,value,size=19)=>'<text x="'+x+'" y="'+y+'" text-anchor="middle" font-size="'+size+'" font-weight="600" fill="#143748">'+value+'</text>'
+ let svg='<svg viewBox="0 0 560 392" width="100%" role="img" aria-label="Roof plan, front at bottom. Numbers identify roof facets.">'
+ for(const plane of planes)svg+='<polygon fill="'+['#d5f4ee','#e3f0f6','#a8dfd6','#b6d5e6'][plane.id-1]+'" points="'+plane.vertices.map(k=>xy(k).join(',')).join(' ')+'"/>'
+ for(const edge of edges){
+  const [[x,y],[u,w]]=edge.vertices.map(xy)
+  svg+='<line x1="'+x+'" x2="'+u+'" y1="'+y+'" y2="'+w+'" stroke="#134457" stroke-width="'+(edge.type==='ridge'?4:2)+'"/>'
+ }
+ if(Math.min(W,D)*scale>=94)for(const plane of planes){
+  const coords=plane.vertices.map(xy)
+  const [x,y]=[0,1].map(k=>coords.reduce((sum,q)=>sum+q[k],0)/coords.length)
+  svg+=label(x,y+6,plane.id,18)
+ }
+ svg+=label(272,25,fmt(W)+' ft')+'<g transform="translate(535 190) rotate(-90)">'+label(0,0,fmt(D)+' ft')+'</g>'+label(272,372,'FRONT',17)+'</svg>'
+ const rows=planes.map(f=>'<tr><td>'+f.id+' · '+f.side+'</td><td>'+fmt(f.planSqFt)+'</td><td>'+fmt(f.areaSqFt)+'</td><td>'+fmt(f.squares)+'</td></tr>').join('')
+ const m=calc(model)
+ return '<section class="roofplan"><span class=tag>Roof plan · '+(model.hip?'Hip':'Gable')+'</span>'+svg+'<table><thead><tr><th>Facet</th><th>Plan ft²</th><th>Slope ft²</th><th>SQ</th></tr></thead><tbody>'+rows+'</tbody><tfoot><tr><th>Total</th><th>'+fmt(W*D)+'</th><th>'+fmt(m.area)+'</th><th>'+fmt(m.area/100)+'</th></tr></tfoot></table><small>Outer dimensions include overhangs. Facet quantities exclude waste. Totals use unrounded values.</small></section>'
+}
+
 function draw(){
  let c=$('model');if(!c)return
  let {v,faces,roof}=geometry(job),g=c.getContext('2d'),a=Math.cos(angle),b=Math.sin(angle)
@@ -122,7 +192,7 @@ function render(){
  else h+='<p class=warn>Enter positive width, depth, height and pitch up to 36/12. Hip width must equal or exceed depth. Check openings and overhang.</p>'
  if(tab===1)h+='<section><h3>Building dimensions</h3><p>One rectangular structure. Ridge parallel to the front. Equal overhangs. Height to roof line at wall.</p><select aria-label="Roof type" onchange="change(\'hip\',this.selectedIndex===1)"><option>Gable</option><option '+(job.hip?'selected':'')+'>Hip</option></select><br><div class=grid>'+[['w','Front width · ft'],['d','Side depth · ft'],['h','Wall height · ft'],['p','Pitch · rise / 12'],['o','Overhang · ft'],['open','Openings · ft²'],['waste','Waste · %']].map(a=>field(...a)).join('')+'</div></section>'+tracePanel(false)
  if(tab===3&&m.valid){
- h+='<section><span class=tag>Preliminary takeoff · '+new Date().toLocaleDateString()+'</span><p>Field verification required. One rectangle only. No valleys, additions or dormers.</p><div class=warn>'+satellite(m)+'</div>'+[['Width × depth × height',[job.w,job.d,job.h].join(' × ')+' ft'],['Pitch',job.p+'/12'],['Overhang',job.o+' ft'],['Roof plan',fmt(m.W*m.D)+' ft²'],['Order incl. '+job.waste+'% waste',fmt(m.order)+' SQ'],['Ridge',fmt(m.ridge)+' ft'],['Eaves',fmt(m.eave)+' ft'],['Rakes',fmt(m.rake)+' ft'],['Hips',fmt(m.hips)+' ft'],['Front / rear each',fmt(job.w*job.h)+' ft²'],['Left / right each',fmt(m.gross/2-job.w*job.h)+' ft²'],['Gross walls',fmt(m.gross)+' ft²'],['Openings',fmt(job.open)+' ft²']].map(([a,b])=>'<div class="line row">'+a+'<b>'+b+'</b></div>').join('')+'<p>Photo readings (history) · '+esc(job.log.join(' · ')||'No ground traces')+'</p></section><div class="row hide"><button class=primary onclick="printIt()">Print / PDF</button><button onclick="exportIt(1)">3D OBJ</button><button onclick="exportIt(2)">Sketch XML</button><button onclick="exportIt(3)">Data JSON</button></div><p>Experimental wall footprint XML only. Xactimate ESX import pending.</p>'
+ h+='<section><span class=tag>Preliminary takeoff · '+new Date().toLocaleDateString()+'</span><p>Field verification required. One rectangle only. No valleys, additions or dormers.</p><div class=warn>'+satellite(m)+'</div>'+[['Width × depth × height',[job.w,job.d,job.h].join(' × ')+' ft'],['Pitch',job.p+'/12'],['Overhang',job.o+' ft'],['Roof plan',fmt(m.W*m.D)+' ft²'],['Order incl. '+job.waste+'% waste',fmt(m.order)+' SQ'],['Ridge',fmt(m.ridge)+' ft'],['Eaves',fmt(m.eave)+' ft'],['Rakes',fmt(m.rake)+' ft'],['Hips',fmt(m.hips)+' ft'],['Front / rear each',fmt(job.w*job.h)+' ft²'],['Left / right each',fmt(m.gross/2-job.w*job.h)+' ft²'],['Gross walls',fmt(m.gross)+' ft²'],['Openings',fmt(job.open)+' ft²']].map(([a,b])=>'<div class="line row">'+a+'<b>'+b+'</b></div>').join('')+'<p>Photo readings (history) · '+esc(job.log.join(' · ')||'No ground traces')+'</p></section>'+roofPlan(job)+'<div class="row hide"><button class=primary onclick="printIt()">Print / PDF</button><button onclick="exportIt(1)">3D OBJ</button><button onclick="exportIt(2)">Sketch XML</button><button onclick="exportIt(3)">Data JSON</button></div><p>Experimental wall footprint XML only. Xactimate ESX import pending.</p>'
  }}
  if(tab===2){selected=8;h+='<section><h2>Satellite cross-check</h2><p>Use a current, licensed overhead image with a visible scale bar. Compare outer roof edges, including overhangs. Oblique imagery distorts lengths.</p>'+pick(8,'Choose satellite image')+'<label>Source and imagery date<input value="'+esc(job.source)+'" onchange="change(\'source\',this.value)"></label></section>'+tracePanel(true)+'<p class=warn>'+(m.valid?satellite(m):'Complete dimensions first')+'</p>'}
  if(tab===4)h='<h2>Monthly plans</h2><p>Beta preview · no purchases or charges.</p>'+[['Field','5 reports','49.99'],['Pro','12 reports','99.99'],['Unlimited','Unlimited reports','199.99']].map(([a,b,c])=>'<section class=row><div><h3>'+a+'</h3>'+b+'</div><h2>$'+c+'</h2></section>').join('')+(bridge?'<button onclick="bridge.postMessage({action:\'plans\'})">Check Apple prices</button>':'')
@@ -251,7 +321,7 @@ function sketch({w,d,h}){
 }
 function exportIt(i){
  let {v,faces,roof}=geometry(job),ext=['','obj','xml','json'][i]
- let data=i===1?'# SummitSketch, feet, Z up\n'+v.map(p=>'v '+p.join(' ')).concat([...faces,...roof].map(f=>'f '+f.map(x=>x+1).join(' '))).join('\n'):i===2?sketch(job):JSON.stringify({units:'ft',job,quantities:calc(job),mesh:{v,faces,roof}},null,2)
+ let data=i===1?'# SummitSketch, feet, Z up\n'+v.map(p=>'v '+p.join(' ')).concat([...faces,...roof].map(f=>'f '+f.map(x=>x+1).join(' '))).join('\n'):i===2?sketch(job):JSON.stringify({units:'ft',job,quantities:calc(job),roofSchedule:roofSchedule(job),mesh:{v,faces,roof}},null,2)
  if(bridge)return bridge.postMessage({action:ext,text:data})
  let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data]));a.download='SummitSketch.'+ext;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
 }

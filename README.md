@@ -19,3 +19,9 @@ Only a manual run on main attempts signing after the mobile interface, calculati
 Run node tests/capture.cjs and python3 -B tests/archive.py alongside the geometry tests. The photo mesh requires eight distinct ground photo slots. Exact repeats among additional photos are excluded. Unique files do not establish correct camera direction, overlap or accurate scale. Satellite slot 8 stays outside the reconstruction.
 
 The manual workflow checks that Xcode supports internal-only exports and verifies the signed device archive against the expected app, team, build number, device families, camera and photo usage descriptions and current bundled interface. It requests TestFlight internal testing only and retains the workflow build number. A successful upload command still requires Apple processing and confirmation of an eligible internal tester assigned to that build.
+
+## Roof plan and quantities
+
+For a single rectangular building, the printable report includes the roof perimeter with overhangs, ridge and hip geometry and a table of projected and sloped areas before waste. The front is at the bottom. Data JSON includes roofSchedule with facet IDs, zero-based mesh vertex references, surface and plan areas in square feet, squares and unique edges in feet. Shared edges reference both adjoining facet IDs. A square hip roof has one shared peak and no ridge segment. The model checks the facet areas and edge totals against the separate takeoff formulas. This checks internal agreement only. Field measurements still require verification.
+
+Run node tests/roof.cjs for 216 combinations of shape, pitch and overhang, including square and nearly square footprints, and JSON and OBJ export checks.

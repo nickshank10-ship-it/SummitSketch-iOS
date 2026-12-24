@@ -128,7 +128,7 @@ async function upload(i,files){
  const image=c.toDataURL('image/jpeg',.87)
  if(!image.startsWith('data:image/jpeg;base64,'))throw Error('Invalid photo')
  if(i===9&&Object.keys(photos).some(k=>k!='8'&&photos[k]===image)){skipped++;continue}
- photos[key]=image;if(i===8)clearOutline(job)
+ replacePhoto(key,image)
  }catch{failed++}finally{if(url)URL.revokeObjectURL(url)}
  }
  if(destination!==photos)return
@@ -422,8 +422,9 @@ function render(){
  if(tab===1||tab===3){
  if(m.valid)h+='<section class=hero><div class=row><small>3D  /  '+(job.hip?'HIP':'GABLE')+'</small><small class=hide>Drag to rotate ↻</small></div><canvas id=model width=900 height=420></canvas><div class=row>'+[['Roof ft²',m.area],['Squares',m.area/100],['Net wall ft²',m.net]].map(([l,v])=>'<div><small>'+l+'</small><b>'+fmt(v)+'</b></div>').join('')+'</div></section>'
  else h+='<p class=warn>Enter positive width, depth, height and pitch up to 36/12. Hip width must equal or exceed depth. Check openings and overhang.</p>'
- if(tab===1)h+='<section><h3>Building dimensions</h3><p>One rectangular structure. Ridge parallel to the front. Equal overhangs. Height to roof line at wall.</p><select aria-label="Roof type" onchange="change(\'hip\',this.selectedIndex===1)"><option>Gable</option><option '+(job.hip?'selected':'')+'>Hip</option></select><br><div class=grid>'+[['w','Front width · ft'],['d','Side depth · ft'],['h','Wall height · ft'],['p','Pitch · rise / 12'],['o','Overhang · ft'],['waste','Waste · %']].map(a=>field(...a)).join('')+'</div></section>'+openingEditor(job)+tracePanel(false)
+ if(tab===1)h+='<section><h3>Building dimensions</h3><p>One rectangular structure. Ridge parallel to the front. Equal overhangs. Height to roof line at wall.</p><select aria-label="Roof type" onchange="change(\'hip\',this.selectedIndex===1)"><option>Gable</option><option '+(job.hip?'selected':'')+'>Hip</option></select><br><div class=grid>'+[['w','Front width · ft'],['d','Side depth · ft'],['h','Wall height · ft'],['p','Pitch · rise / 12'],['o','Overhang · ft'],['waste','Waste · %']].map(a=>field(...a)).join('')+'</div></section>'+openingEditor(job)+tracePanel(false)+groundPanel(job,photos)
  if(tab===3&&m.valid){
+ h+=groundPanel(job,photos)
  h+='<section><span class=tag>Preliminary takeoff · '+new Date().toLocaleDateString()+'</span><p>Field verification required. One rectangle only. No valleys, additions or dormers.</p><div class=warn>'+satellite()+'</div>'+[['Width × depth × height',[job.w,job.d,job.h].join(' × ')+' ft'],['Pitch',job.p+'/12'],['Overhang',job.o+' ft'],['Roof plan',fmt(m.W*m.D)+' ft²'],['Order incl. '+job.waste+'% waste',fmt(m.order)+' SQ'],['Ridge',fmt(m.ridge)+' ft'],['Eaves',fmt(m.eave)+' ft'],['Rakes',fmt(m.rake)+' ft'],['Hips',fmt(m.hips)+' ft'],['Front / rear each',fmt(job.w*job.h)+' ft²'],['Left / right each',fmt(m.gross/2-job.w*job.h)+' ft²'],['Gross walls',fmt(m.gross)+' ft²'],['Openings',fmt(job.open)+' ft²']].map(([a,b])=>'<div class="line row">'+a+'<b>'+b+'</b></div>').join('')+'<p>Photo readings (history) · '+esc(job.log.join(' · ')||'No ground traces')+'</p></section>'+roofPlan(job)+wallReport(job)+'<div class="row hide"><button class=primary onclick="printIt()">Print / PDF</button><button onclick="exportIt(1)">3D OBJ</button><button onclick="exportIt(2)">Footprint XML</button><button onclick="exportIt(3)">Data JSON</button></div><p>Experimental converter XML. Wall dimensions use the footprint as a centerline. Roof planes, gables and openings are in the report and JSON only. Xactimate ESX import remains unverified.</p>'
  }}
  if(tab===2){selected=8;h+='<section><h2>Satellite cross-check</h2><p>Use a licensed, straight overhead image with a visible scale bar. Trace one rectangular roof. Replacing the image clears its source and comparison. Compare outer roof edges, including overhangs. Oblique imagery distorts lengths.</p>'+pick(8,'Choose satellite image')+'<label>Source and imagery date<input value="'+esc(job.source)+'" onchange="change(\'source\',this.value)"></label></section>'+tracePanel(true)+'<div class=warn><b>Last applied trace</b><br>'+(m.valid?satellite():'Complete dimensions first')+'</div>'}
@@ -530,7 +531,56 @@ function readTrace(pts,ref,mode){
  if(!e||dist(d,e)<5||Math.abs((c[0]-d[0])*(e[0]-d[0])+(c[1]-d[1])*(e[1]-d[1]))>0.18*dist(c,d)*dist(d,e))return
  let y=dist(d,e)*f;return x*y
 }
+const dimensionNames={w:'Width',d:'Depth',h:'Wall height',p:'Pitch'}
+function groundChecks(model,images){
+ const checks=[]
+ for(const [key,label] of Object.entries(dimensionNames)){
+  const seen=new Set(),readings=[]
+  for(const [slot,view] of views.entries()){
+   const value=model.ground?.[key]?.[slot]
+   if(!images[slot]||seen.has(images[slot])||!Number.isFinite(value)||value<=0)continue
+   seen.add(images[slot])
+   readings.push({view,value})
+  }
+  if(!readings.length)continue
+  const values=readings.map(r=>r.value)
+  const low=Math.min(...values),high=Math.max(...values)
+  const conflict=high>low*1.05+1e-9
+  const current=model[key]
+  const outside=current>0&&(current>low*1.05+1e-9||high>current*1.05+1e-9)
+  checks.push({key,label,readings,current,spreadPercent:100*(high-low)/low,conflict,outside})
+ }
+ return checks
+}
+function groundPanel(model,images){
+ const checks=groundChecks(model,images)
+ if(!checks.length)return ''
+ return '<section><h3>Ground photo comparison</h3><p>Latest trace per distinct photo. Review differences over 5% of the smaller reading. Agreement alone cannot establish accuracy.</p>'+
+ checks.map(({key,label,readings,current,spreadPercent,conflict,outside})=>{
+  const unit=key==='p'?'/12':' ft'
+  const status=conflict?'Conflicting traces · remeasure':outside?'Model differs · verify field value':readings.length===1?'One photo · trace another view':'Within 5% across photos'
+  return '<div class="'+(conflict||outside?'warn':'line')+'"><b>'+label+' · model '+fmt(current)+unit+'</b><br>'+
+   readings.map(r=>r.view+' '+fmt(r.value)+unit).join(' · ')+'<br>'+status+(readings.length>1?' · '+fmt(spreadPercent)+'% spread':'')+'</div>'
+ }).join('')+'</section>'
+}
+function replacePhoto(slot,image){
+ if(photos[slot]!==image){
+  for(const group of Object.values(job.ground??{}))delete group[slot]
+  if(slot===8)clearOutline(job)
+ }
+ photos[slot]=image
+}
+function recordDimension(key,slot,value,corrected){
+ job.ground??={}
+ job.ground[key]??={}
+ job.ground[key][slot]=value
+ const conflict=groundChecks(job,photos).find(c=>c.key===key)?.conflict
+ if(!conflict)job[key]=value
+ job.log.push(views[slot]+(corrected?' (perspective corrected) ':' ')+key+' '+fmt(value)+(conflict?' · held for review':''))
+ return conflict
+}
 function applyTrace(){
+ let held=false
  const corrected=tab===1&&plane
  const outline=tab===2?measureOutline(points,reference):null
  if(outline?.error)return note(outline.error)
@@ -538,6 +588,7 @@ function applyTrace(){
  if(corrected&&(!Number.isFinite(v)||v<=0||v>10000||(target==='p'&&v>36)))return note('Check the measured rectangle, corner order and target alignment. Move closer or use a larger reference.')
  if(!v)return note('Check scale, point spacing and square corners.')
  const opening=tab!==2&&target==='open'
+ if(tab!==2&&!opening&&(!Number.isFinite(v)||cents(v)<=0||v>(target==='p'?36:10000)))return note('Check the scale and measured dimension.')
  const side=opening?$('deductWall').value:''
  if(opening&&side==='')return note('Choose the elevation containing this opening.')
  if(opening&&(!Number.isFinite(v)||cents(v)<=0))return note('Check the opening dimensions.')
@@ -551,8 +602,8 @@ function applyTrace(){
   setDeduction(job,i,(job.byWall?.[i]??0)+v)
   job.log.push(views[selected]+' photo · '+wallNames[i]+' opening '+fmt(v)+' ft²')
  }
- else{job[target]=cents(v);job.log.push(views[selected]+(corrected?' (perspective corrected) ':' ')+target+' '+fmt(v))}
- points=[];if(tab===2)loadSavedOutline();save();render();note('Applied · '+(Array.isArray(v)?v.map(fmt).join(' × ')+' ft':fmt(v)))
+ else held=recordDimension(target,selected,cents(v),corrected)
+ points=[];if(tab===2)loadSavedOutline();save();render();note(held?'Photos disagree by over 5%. Model unchanged. Remeasure or enter a field value.':'Applied · '+(Array.isArray(v)?v.map(fmt).join(' × ')+' ft':fmt(v)))
 }
 function printIt(){if(bridge)bridge.postMessage({action:'print'});else window.print()}
 // Adapted from XLS to ESX Converter / esx-sketch-write.ts, footprint only.
@@ -584,7 +635,7 @@ function exportIt(i){
  let {v,faces,roof}=geometry(job),ext=['','obj','xml','json'][i]
  let xml
  if(i===2){try{xml=sketch(job)}catch(error){note(error.message);return}}
- let data=i===1?'# SummitSketch, feet, Z up\n'+v.map(p=>'v '+p.join(' ')).concat([...faces,...roof].map(f=>'f '+f.map(x=>x+1).join(' '))).join('\n'):i===2?xml:JSON.stringify({units:'ft',job,quantities:calc(job),satelliteComparison:compareOutline(job),roofSchedule:roofSchedule(job),elevations:elevationSchedule(job),mesh:{v,faces,roof}},null,2)
+ let data=i===1?'# SummitSketch, feet, Z up\n'+v.map(p=>'v '+p.join(' ')).concat([...faces,...roof].map(f=>'f '+f.map(x=>x+1).join(' '))).join('\n'):i===2?xml:JSON.stringify({units:'ft',job,groundComparison:groundChecks(job,photos),quantities:calc(job),satelliteComparison:compareOutline(job),roofSchedule:roofSchedule(job),elevations:elevationSchedule(job),mesh:{v,faces,roof}},null,2)
  if(bridge)return bridge.postMessage({action:ext,text:data})
  let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data]));a.download='SummitSketch.'+ext;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
 }

@@ -74,6 +74,7 @@ jobs:
           node tests/elevations.cjs
           node tests/perspective.cjs
           node tests/capture.cjs
+          node tests/ground.cjs
           node tests/draft.cjs
           python -B tests/archive.py
           bash -n beta.sh

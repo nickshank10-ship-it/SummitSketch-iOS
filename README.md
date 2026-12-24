@@ -65,3 +65,7 @@ Run `node tests/capture.cjs` for the simulated bridge. On a supported iPhone, te
 The manual **access** operation checks the configured App Store Connect key against only the SummitSketch app record and its bundle identifier. It runs on Linux without Xcode, provisioning, or upload. A successful lookup confirms read access only. Use it only with credentials authorized for SummitSketch and available no-cost runner capacity.
 
 The **upload** operation repeats the lookup and checks the resolved Xcode Release target, bundle, team, device platform, product and marketing version before writing the temporary key or allowing provisioning. A mismatch stops the command. Neither check establishes that Apple will accept a signature or make the build available to internal testers.
+
+### Comparing ground measurements
+
+Width, depth, wall height and pitch use the latest trace per distinct ground photo. When the largest reading exceeds the smallest by more than 5%, the model keeps its previous value. Remeasure the suspect view or enter the field value manually. The model and printable report show the disagreement until the readings agree or the suspect photo is replaced. Replacing a photo discards its active comparison values and preserves the model and historical log. JSON includes groundComparison. The 5% threshold is a review aid and does not certify accuracy. Older drafts start comparison tracking with their next trace.

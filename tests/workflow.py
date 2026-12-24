@@ -48,3 +48,6 @@ assert project['SummitSketchUITests']['settings']['base']['TEST_TARGET_NAME']=='
 assert 'SummitSketchUITests/LaunchTests/testBundledMeasurementInterface' in smoke['run']
 assert 'func testBundledMeasurementInterface()' in Path('UITests/LaunchTests.swift').read_text()
 print('Simulator selection, UI test wiring and required pre-upload gate passed')
+observed = dict(phone, name="iPhone SE (3rd generation)", udid="223EC9CF-EABB-42DE-BEB3-C4F77EDC478F")
+assert destination({runtime+"26-2":[observed]}) == observed["udid"]
+assert destination({runtime+"26-2":[observed,phone]}) == phone["udid"].upper()

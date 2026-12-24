@@ -15,10 +15,10 @@ def destination(devices):
             if row.get("isAvailable") is not True or not row.get("name", "").startswith("iPhone "):
                 continue
             try:
-                identifier = str(UUID(str(row.get("udid"))))
+                identifier = str(UUID(str(row.get("udid")))).upper()
             except ValueError:
                 continue
-            choices.append((int(matched[1]), int(matched[2]), row["name"], identifier))
+            choices.append((int(matched[1]), int(matched[2]), " SE " not in row["name"], row["name"], identifier))
     if not choices:
         raise SystemExit("No available iOS 17+ iPhone simulator. Upload stopped.")
     return max(choices)[-1]

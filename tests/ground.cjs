@@ -14,7 +14,11 @@ assert.equal(run('job.w'),40)
 assert.match(status.textContent,/unchanged/)
 assert.match(run('groundPanel(job,photos)'),/Conflicting traces/)
 run('exportIt(3)')
-const result=JSON.parse(sent[0].text).groundComparison[0]
+const report=JSON.parse(sent[0].text)
+const result=report.groundComparison[0]
+assert.deepEqual(report.job.straightTraces[1],{
+ view:'Rear',target:'w',referenceFt:10,points:[[0,0],[100,0],[0,0],[480,0]],value:48
+})
 assert.equal(result.spreadPercent,20)
 assert.equal(result.current,40)
 assert.equal(result.readings.length,2)

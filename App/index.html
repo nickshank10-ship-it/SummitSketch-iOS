@@ -712,6 +712,11 @@ function applyTrace(){
   job.wallReadings??=[]
   job.wallReadings.push({view:views[selected],imagePixels:[$('trace').width,$('trace').height],referenceFt:[reference,refHeight],points,target,value:v,...(opening?{wall:wallNames[+side]}:{})})
  }
+ if(tab===1&&!corrected&&target!=='p'){
+  job.straightTraces??=[]
+  job.straightTraces.push({view:views[selected],target,referenceFt:reference,
+   points:points.map(point=>point.slice()),value:v,...(opening?{wall:wallNames[+side]}:{})})
+ }
  if(tab===2)rememberOutline(job,points,reference,$('trace'))
  else if(opening){
   const i=+side

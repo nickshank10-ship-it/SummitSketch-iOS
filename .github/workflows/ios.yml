@@ -40,12 +40,18 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - run: |
-          set -eo pipefail
+      - name: Generate SummitSketch Xcode project
+        run: |
+          set -euo pipefail
           export HOMEBREW_NO_AUTO_UPDATE=1
           brew list xcodegen || brew install xcodegen
           swift icon.swift
           xcodegen generate
+      - name: Check unsigned iOS device build
+        # The upload path compiles the device app when it creates the archive.
+        if: github.event_name == 'push' || inputs.operation == 'compile'
+        run: |
+          set -euo pipefail
           xcodebuild -scheme SummitSketch -destination 'generic/platform=iOS' -configuration Release CODE_SIGNING_ALLOWED=NO build | tee build.log | grep -E 'error:|warning:|BUILD '
       - name: Launch SummitSketch on an iPhone simulator
         timeout-minutes: 10

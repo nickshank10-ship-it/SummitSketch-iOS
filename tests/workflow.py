@@ -38,7 +38,11 @@ except SystemExit:
 else:
     raise AssertionError('Selected unsuitable simulator')
 assert destination({**excluded,runtime+'18-4':[phone],runtime+'26-2':[new]})==new['udid']
-smoke=jobs['compile']['steps'][-2]
+setup, device_build, smoke = jobs['compile']['steps'][1:4]
+assert 'xcodegen generate' in setup['run'] and 'xcodebuild' not in setup['run']
+assert device_build['if'] == "github.event_name == 'push' || inputs.operation == 'compile'"
+assert 'generic/platform=iOS' in device_build['run']
+assert 'CODE_SIGNING_ALLOWED=NO archive' in beta
 assert 'if' not in smoke and 'continue-on-error' not in smoke and 'env' not in smoke
 assert 'xcodebuild test' in smoke['run'] and 'platform=iOS Simulator' in smoke['run']
 project=yaml.safe_load(Path('project.yml').read_text())['targets']

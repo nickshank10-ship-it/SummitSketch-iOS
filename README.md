@@ -12,7 +12,7 @@ Choose the upload operation of iOS beta manually from main for TestFlight after 
 
 Choose Model → Measure from image → Angled. Supply the measured width and height of a large rectangle directly on the wall. Mark its corners clockwise starting at top left. Choose an edge, rectangular opening or centered gable in that same plane. The four-point transform corrects planar perspective only. Avoid lens distortion, recessed features and roof edges projecting beyond the wall. The data export retains the calibration points, image dimensions, target and raw result. Verify readings against an independent physical measurement. Synthetic tests do not establish field accuracy.
 
-Only a manual run on main attempts signing after the mobile interface, calculation tests and unsigned compile pass. An absent credential fails the manual upload step. Push checks never read signing secrets.
+Only a manual run on main attempts signing after the mobile interface and calculation tests, iPhone simulator smoke test, and unsigned device archive succeed. An absent credential fails the manual upload step. Push checks never read signing secrets.
 
 ## Internal build checks
 
@@ -72,7 +72,7 @@ Width, depth, wall height and pitch use the latest trace per distinct ground pho
 
 ### iPhone launch check
 
-After the unsigned device build, the compile and upload operations run the Release UI test on a fresh GitHub-hosted iPhone simulator. The test opens the bundled WebKit interface, checks the sample model, capture, satellite comparison, report and plans, then returns to the model. The Apple price button is checked for presence only. No purchase, camera or Apple account is required. The test assumes the default sample draft on a fresh simulator. A missing simulator or failed test stops the job before the step that receives Apple signing credentials.
+The compile and upload operations run the Release UI test on a fresh GitHub-hosted iPhone simulator. The test opens the bundled WebKit interface, checks the sample model, capture, satellite comparison, report and plans, then returns to the model. The Apple price button is checked for presence only. No purchase, camera or Apple account is required. The test assumes the default sample draft on a fresh simulator. A missing simulator or failed test stops the macOS job before the step that receives Apple signing credentials. Push checks and manual compile runs also perform a separate unsigned device build. Manual upload compiles the device app while creating the archive and checks its contents before requesting distribution signing.
 
 Run python3 -B tests/workflow.py to check configuration and synthetic simulator selection. This check alone cannot prove an iPhone launch, device reconstruction or TestFlight availability.
 

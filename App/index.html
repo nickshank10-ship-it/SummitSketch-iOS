@@ -78,7 +78,13 @@ function start(){
  const main=document.querySelector('main')
  main.inert=true
  $('storage').textContent='Opening draft…'
+ // A blocked database open must not leave the entire UI inert.
+ let settled=false
+ const timer=setTimeout(fail,30000)
  function fail(){
+  if(settled)return
+  settled=true
+  clearTimeout(timer)
   db=null
   $('storage').textContent='Could not open draft. Session only. Saved data will remain untouched.'
   main.inert=false
@@ -86,12 +92,19 @@ function start(){
  }
  try{
   const req=indexedDB.open('SummitField',1)
-  req.onupgradeneeded=()=>req.result.createObjectStore('draft')
+  req.onblocked=fail
+  req.onupgradeneeded=()=>{
+   if(settled)return req.transaction.abort()
+   req.result.createObjectStore('draft')
+  }
   req.onsuccess=()=>{
+   if(settled)return req.result.close()
+   clearTimeout(timer) // A legitimate large photo restore may take longer.
    try{
     const tx=req.result.transaction('draft')
     tx.onabort=fail
     restoreDraft(tx.objectStore('draft'),()=>{
+     settled=true
      db=req.result
      $('storage').textContent=''
      document.body.dataset.loaded='yes'

@@ -65,3 +65,34 @@ assert.deepEqual(disk.get(1).keys,[])
 disk.get(1).keys=['3']
 boot(false)
 console.log('60-photo draft migration, write isolation, abort, retry, reset and missing image checks passed')
+for(const mode of ['timeout','blocked','success']){
+ const main={},storage={},req={}
+ let timeout,closed=0,draws=0,aborts=0
+ const ctx=vm.createContext({window:{},document:{querySelector:()=>main,getElementById:()=>storage,body:{dataset:{}}},
+  indexedDB:{open:()=>req},setTimeout(fn,ms){assert.equal(ms,30000);timeout=fn;return 1},
+  clearTimeout(){timeout=null},recordRender(){draws++}})
+ vm.runInContext(script+';render=recordRender;start()',ctx)
+ assert.equal(main.inert,true)
+ const read={}
+ req.result={close(){closed++},transaction(){return {objectStore:()=>({get:()=>read})}}}
+ if(mode==='success'){
+  req.onsuccess()
+  assert.equal(timeout,null)
+  read.onsuccess()
+  assert.equal(vm.runInContext('!!db',ctx),true)
+ }else{
+  if(mode==='timeout')timeout()
+  else req.onblocked()
+  assert.match(storage.textContent,/Session only/)
+  req.transaction={abort(){aborts++}}
+  req.onupgradeneeded()
+  assert.equal(aborts,1)
+  req.onsuccess()
+  assert.equal(closed,1)
+  assert.equal(vm.runInContext('db',ctx),null)
+ }
+ req.onerror()
+ assert.equal(draws,1)
+ assert.equal(main.inert,false)
+}
+console.log('Blocked and stalled startup, late database events and normal launch passed')

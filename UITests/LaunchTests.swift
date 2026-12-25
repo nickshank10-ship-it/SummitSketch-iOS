@@ -18,6 +18,10 @@ final class LaunchTests: XCTestCase {
             let result = web.descendants(matching: .any).matching(predicate).firstMatch
             XCTAssertTrue(result.waitForExistence(timeout: 12), "Missing content \(text)")
         }
+        // WKWebView can exist well before IndexedDB and WebKit finish startup.
+        // Capture is inserted by render(), never by the static HTML shell.
+        XCTAssertTrue(web.buttons["Capture"].waitForExistence(timeout: 60),
+                      "Measurement interface did not finish startup")
         expectText("Building dimensions")
         button("Capture").tap()
         expectText("Walk the perimeter")

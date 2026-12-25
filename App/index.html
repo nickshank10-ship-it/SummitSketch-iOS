@@ -698,6 +698,11 @@ function applyTrace(){
  const side=opening?$('deductWall').value:''
  if(opening&&!/^[0-3]$/.test(side))return note('Choose the elevation containing this opening.')
  if(opening&&(!Number.isFinite(v)||cents(v)<=0))return note('Check the opening dimensions.')
+ if(opening){
+  const wall=elevationSchedule(job).walls[+side]
+  if(Number.isFinite(wall.grossSqFt)&&wall.grossSqFt>0&&cents(v)>wall.remainingSqFt+1e-8)
+   return note('This opening exceeds the remaining '+wall.name.toLowerCase()+' wall area. Check its scale or wall assignment.')
+ }
  if(corrected){
   job.wallReadings??=[]
   job.wallReadings.push({view:views[selected],imagePixels:[$('trace').width,$('trace').height],referenceFt:[reference,refHeight],points,target,value:v,...(opening?{wall:wallNames[+side]}:{})})

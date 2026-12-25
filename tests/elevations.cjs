@@ -85,3 +85,9 @@ close(restored.byWall[2],9.25)
 close(measure(restored).netSqFt,1723.75)
 assert.equal(ctx.openingList(restored,true),'')
 console.log('Opening itemization, manual edits, allocation, restore and removal passed')
+ctx.sample=restored
+dropdown.value='2'
+const before=JSON.stringify(restored)
+vm.runInContext("job=sample;plane=false;reference=100;points=[[0,0],[100,0],[0,0],[30,0],[30,70]];applyTrace()",ctx)
+assert.match(status.textContent,/exceeds the remaining rear wall area/)
+assert.equal(JSON.stringify(restored),before)

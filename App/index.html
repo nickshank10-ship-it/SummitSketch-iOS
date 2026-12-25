@@ -453,9 +453,16 @@ function compareOutline(model){
  const width=compare(W,measured.widthFt),depth=compare(D,measured.depthFt),planArea=compare(W*D,measured.areaSqFt)
  const within=(a,b)=>Math.abs(a-b)<=b*(.05+1e-12)
  const swapped=within(measured.widthFt,D)&&within(measured.depthFt,W)
- const sideMismatch=measured.edgeFt.some((value,i)=>!within(value,i%2?D:W))
+ const sensitivity=outlineSensitivity(t,measured,W,D)
+ const edges=measured.edgeFt.map((aerial,i)=>{
+  const field=i%2?D:W
+  const label=['Front edge','First side edge','Rear edge','Second side edge'][i]
+  const bounds=sensitivity.edgesFt[i]
+  return {label,...compare(field,aerial),bounds,status:!within(aerial,field)?'review':bounds.inside?'within':'precision'}
+ })
+ const sideMismatch=edges.some(edge=>edge.status==='review')
  const status=sideMismatch||!within(measured.areaSqFt,W*D)?'review':'within'
- return {status,thresholdPct:5,sensitivity:outlineSensitivity(t,measured,W,D),measured,width,depth,planArea,possibleAxisSwap:sideMismatch&&swapped&&(!within(measured.widthFt,W)||!within(measured.depthFt,D))}
+ return {status,thresholdPct:5,sensitivity,measured,width,depth,planArea,edges,possibleAxisSwap:sideMismatch&&swapped&&(!within(measured.widthFt,W)||!within(measured.depthFt,D))}
 }
 function satellite(){
  const result=compareOutline(job)
@@ -465,6 +472,10 @@ function satellite(){
  const delta=x=>(x>0?'+':'')+fmt(x)
  const row=(title,metric,unit)=>'<div class="line">'+title+' · '+fmt(metric.field)+' → '+fmt(metric.aerial)+' '+unit+'<br><b>'+delta(metric.delta)+' '+unit+' ('+delta(metric.percent)+'%)</b></div>'
  const sensitivity=result.sensitivity,range=sensitivity.planSqFt
+ const edges=result.edges.map(edge=>{
+  const flag=edge.status==='review'?'Outside 5%':edge.status==='precision'?'Check tap precision':'Within 5%'
+  return '<div class="line">'+edge.label+' · '+fmt(edge.field)+' → '+fmt(edge.aerial)+' ft<br><b>'+delta(edge.percent)+'% · '+flag+'</b><br>Tap range '+fmt(edge.bounds.min)+'–'+fmt(edge.bounds.max)+' ft</div>'
+ }).join('')
  const heading=result.status!=='within'?'Review discrepancy':sensitivity.allInside?'Within 5% screening tolerance':'Review trace precision · Within 5% at marked points only'
  return '<b>'+heading+'</b>'+
   '<p>Allowing 2 image pixels of movement per mark gives a conservative plan area range of '+fmt(range.min)+'–'+fmt(range.max)+' ft². '+
@@ -472,7 +483,7 @@ function satellite(){
   ' This checks tap placement only. It assumes an accurate scale and overhead image.</p>'+
   (result.possibleAxisSwap?'<div>Check orientation. The first roof edge should be the front.</div>':'')+
   '<div>Model → satellite</div>'+row('Width',result.width,'ft')+row('Depth',result.depth,'ft')+row('Plan area',result.planArea,'ft²')+
-  '<div>All edges in ft · '+result.measured.edgeFt.map(fmt).join(' / ')+'</div><div>All four edges and plan area checked. Pitch and height unchecked.</div><div>'+esc(job.source||'Image source and date missing')+'</div>'
+  '<div>Roof edges in trace order</div>'+edges+'<div>This comparison covers horizontal roof dimensions.</div><div>'+esc(job.source||'Image source and date missing')+'</div>'
 }
 function rememberOutline(model,pts,ref,canvas){
  model.satelliteTrace={points:pts.map(p=>p.slice()),referenceFt:ref,imagePixels:[canvas.width,canvas.height],tracedAt:new Date().toISOString()}

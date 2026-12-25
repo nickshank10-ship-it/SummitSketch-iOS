@@ -265,7 +265,12 @@ function tracedArea(model,i){
  return cents((model.openingItems??[]).reduce((sum,row)=>sum+(row.wall===wallNames[i]?row.areaSqFt:0),0))
 }
 function setManualArea(model,i,value){
- return Number.isFinite(value)&&value>=0&&setDeduction(model,i,value+tracedArea(model,i))
+ if(!Number.isFinite(value)||value<0)return false
+ const total=cents(value+tracedArea(model,i))
+ const wall=elevationSchedule(model).walls[i]
+ if(wall&&Number.isFinite(wall.grossSqFt)&&wall.grossSqFt>0&&
+    total>wall.grossSqFt+1e-8&&total>wall.openingsSqFt)return false
+ return setDeduction(model,i,total)
 }
 function removeOpening(model,index){
  const row=model.openingItems?.[index]
@@ -287,7 +292,7 @@ function openingEditor(model){
  const schedule=elevationSchedule(model)
  const fields=[...wallNames,'Unassigned'].map((side,i)=>{
   const amount=i===4?schedule.unassignedSqFt:cents(schedule.walls[i].openingsSqFt-tracedArea(model,i))
-  return '<label>'+side+' openings · ft²<input type=number step=any min=0 inputmode=decimal value="'+amount+'" onchange="if(setManualArea(job,'+i+',+this.value))save();render()"></label>'
+  return '<label>'+side+' openings · ft²<input type=number step=any min=0 inputmode=decimal value="'+amount+'" onchange="const accepted=setManualArea(job,'+i+',+this.value);if(accepted)save();render();if(!accepted)note(\'Check the deduction and available wall area.\')"></label>'
  }).join('')
  const transfer=schedule.unassignedSqFt>0?'<div class=hide><p>Assign existing openings without changing the total</p><div class=grid><label>Move area · ft²<input id=moveArea type=number min=0 step=any value="'+schedule.unassignedSqFt+'"></label><label>To elevation<select id=destWall>'+wallNames.map((name,i)=>'<option value="'+i+'">'+name+'</option>').join('')+'</select></label></div><button onclick="assignFromTotal()">Assign area</button></div>':''
  return '<section><h3>Windows and doors</h3><p>Enter only openings missing from the photo list. These fields include older, unitemized deductions. Assign area moves an existing deduction to a wall.</p>'+openingList(model,true)+'<div class=grid>'+fields+'</div><p>Total openings · '+fmt(model.open)+' ft²</p>'+transfer+(schedule.error?'<div class=warn>'+schedule.error+'</div>':'')+'</section>'

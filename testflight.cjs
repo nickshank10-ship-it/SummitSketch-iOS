@@ -100,6 +100,28 @@ async function verifyAccess(get=apple){
  if(app?.type!=='apps'||app.id!==APP||app.attributes?.bundleId!==BUNDLE)
   throw Error('app mismatch')
 }
+async function verifyAudience(get=apple){
+ const groups=await get('apps/'+APP+'/betaGroups',{
+  'fields[betaGroups]':'isInternalGroup,hasAccessToAllBuilds',limit:'200'
+ })
+ if(!Array.isArray(groups?.data)||groups.links?.next)throw Error('group list')
+ let target
+ for(const group of groups.data){
+  const attrs=group?.attributes
+  if(group?.type!=='betaGroups'||!safeId(group.id)||typeof attrs?.isInternalGroup!=='boolean')
+   throw Error('group list')
+  if(!attrs.isInternalGroup)continue
+  if(attrs.hasAccessToAllBuilds!==false)throw Error('automatic distribution')
+  if(group.id.toLowerCase()!==INTERNAL_GROUP)continue
+  if(target)throw Error('group list')
+  target=group.id
+ }
+ if(!target)throw Error('missing internal group')
+ const testers=await get('betaGroups/'+target+'/relationships/betaTesters',{limit:'1'})
+ const first=testers?.data?.[0]
+ if(!Array.isArray(testers?.data)||first?.type!=='betaTesters'||!safeId(first.id))
+  throw Error('missing tester')
+}
 async function checkUnusedBuild(number,get=apple){
  if(!validNumber(number))throw Error('number')
  const result=await get('builds',{'filter[app]':APP,'filter[version]':number,limit:'1','fields[builds]':'version'})
@@ -112,11 +134,12 @@ async function main(){
  if(env.GITHUB_REPOSITORY!=='nickshank10-ship-it/SummitSketch-iOS'||env.GITHUB_REF!=='refs/heads/main'||env.GITHUB_EVENT_NAME!=='workflow_dispatch')throw Error('dispatch')
  if(process.argv[2]==='access'||env.OPERATION==='access'){
   await verifyAccess()
+  await verifyAudience()
   if(env.OPERATION==='upload'){
    if(env.GITHUB_RUN_ATTEMPT!=='1')throw Error('retry')
    await checkUnusedBuild(env.GITHUB_RUN_NUMBER)
   }
-  console.log('SummitSketch app record and bundle ID confirmed. Signing and upload permissions remain untested.')
+  console.log('SummitSketch app, manual internal group and tester membership confirmed. Signing and upload permissions remain untested.')
   return
  }
  const number=env.STATUS_BUILD
@@ -130,10 +153,21 @@ async function main(){
   await wait(30000)
  }
 }
-module.exports={inspect,teamToken,verifyAccess,checkUnusedBuild}
+module.exports={inspect,teamToken,verifyAccess,verifyAudience,checkUnusedBuild}
 if(require.main===module)main().catch(e=>{
  if(['occupied or uncertain','retry'].includes(e.message)){
   console.error('Upload stopped. Check the existing build with status. Use a fresh upload dispatch only if needed.')
+  process.exitCode=1
+  return
+ }
+ const problems={
+  'group list':'The SummitSketch group list was incomplete or ambiguous.',
+  'automatic distribution':'Check automatic access to all builds for SummitSketch internal groups before uploading.',
+  'missing internal group':'SummitSketch Internal was not confirmed for this app.',
+  'missing tester':'No tester membership confirmed in SummitSketch Internal.'
+ }
+ if(Object.hasOwn(problems,e.message)){
+  console.error(problems[e.message])
   process.exitCode=1
   return
  }

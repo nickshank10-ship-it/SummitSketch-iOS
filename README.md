@@ -62,7 +62,7 @@ Run `node tests/capture.cjs` for the simulated bridge. On a supported iPhone, te
 
 ### Verify access before signing
 
-The manual **access** operation checks the configured App Store Connect key against only the SummitSketch app record and its bundle identifier. It runs on Linux without Xcode, provisioning, or upload. A successful lookup confirms read access only. Use it only with credentials authorized for SummitSketch and available no-cost runner capacity.
+The manual **access** operation checks the configured App Store Connect key against the SummitSketch app record, bundle identifier and app-specific beta groups. Both access and upload require the configured internal group with at least one tester. They stop if any internal group has automatic access to all builds or that setting cannot be confirmed. The checks read tester IDs without logging them and never change group settings. Membership alone does not verify a particular tester’s identity or installation. It runs on Linux without Xcode, provisioning, or upload. A successful lookup confirms read access only. Use it only with credentials authorized for SummitSketch and available no-cost runner capacity.
 
 The **upload** operation repeats the lookup and checks the resolved Xcode Release target, bundle, team, device platform, product and marketing version before writing the temporary key or allowing provisioning. A mismatch stops the command. Neither check establishes that Apple will accept a signature or make the build available to internal testers.
 

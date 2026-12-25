@@ -1,4 +1,4 @@
-const {inspect,teamToken,verifyAccess,checkUnusedBuild}=require('../testflight.cjs')
+const {inspect,teamToken,verifyAccess,verifyAudience,checkUnusedBuild}=require('../testflight.cjs')
 const assert=require('node:assert/strict')
 const crypto=require('node:crypto')
 const {privateKey,publicKey}=crypto.generateKeyPairSync('ec',{namedCurve:'prime256v1'})
@@ -53,6 +53,27 @@ async function test(){
  await verifyAccess(async(path,params)=>{assert.equal(path,"apps/6851378373");assert.deepEqual(params,{"fields[apps]":"bundleId"});return {data:links[0]}})
  for(const data of [null,[],{...links[0],id:"other"},{...links[0],type:"other"},{...links[0],attributes:{bundleId:"other"}}])await assert.rejects(verifyAccess(async()=>({data})),/app mismatch/)
  console.log("App lookup and five mismatched responses tested")
+ const manual={...links[3],attributes:{isInternalGroup:true,hasAccessToAllBuilds:false}}
+ const auto={...manual,id:'another',attributes:{isInternalGroup:true,hasAccessToAllBuilds:true}}
+ const audience=(groups,testers)=>verifyAudience(async(path,params)=>{
+  if(path==='apps/6851378373/betaGroups'){
+   assert.deepEqual(params,{'fields[betaGroups]':'isInternalGroup,hasAccessToAllBuilds',limit:'200'})
+   return groups
+  }
+  assert.equal(path,'betaGroups/'+manual.id+'/relationships/betaTesters')
+  assert.deepEqual(params,{limit:'1'})
+  return testers
+ })
+ await audience({data:[{...auto,attributes:{isInternalGroup:false}},manual]},{data:[{type:'betaTesters',id:'synthetic'}]})
+ for(const response of [null,{data:[manual,manual]},{data:[manual],links:{next:'more'}},{data:[null]}])
+  await assert.rejects(audience(response),/group list/)
+ for(const data of [[],[{...manual,id:'other'}],[{...manual,attributes:{isInternalGroup:false}}]])
+  await assert.rejects(audience({data}),/missing internal group/)
+ for(const data of [[manual,auto],[links[3]],[{...auto,id:manual.id}]])
+  await assert.rejects(audience({data}),/automatic distribution/)
+ for(const data of [null,[],[{type:'apps',id:'other'}],[{type:'betaTesters',id:''}]])
+  await assert.rejects(audience({data:[manual]},{data}),/missing tester/)
+ console.log('Internal audience preflight passed including 14 unsafe or incomplete cases')
  await check('ASSIGNED')
  await check('NO_GROUP',r=>{
   r.included[3].id='other-internal'

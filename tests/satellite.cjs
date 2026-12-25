@@ -55,6 +55,18 @@ ctx.model.w=55
 assert.equal(check(ctx.model).status,'review')
 ctx.model.w=0
 assert.equal(check(ctx.model).status,'incomplete')
+for(const updates of [{p:0},{h:0},{open:999999},{hip:true,p:0,h:0}]){
+ const plan={...base,...updates}
+ keep(plan,rect(),10,canvas)
+ assert.equal(ctx.calc(plan).valid,false)
+ assert.equal(check(plan).status,'within')
+ close(check(plan).planArea.field,1536)
+}
+for(const updates of [{w:0},{d:-1},{o:-1},{o:undefined},{d:Infinity},{w:'46'},{w:1e308,d:1e308}]){
+ const invalid={...base,...updates}
+ keep(invalid,rect(),10,canvas)
+ assert.equal(check(invalid).status,'incomplete')
+}
 ctx.clearOutline(ctx.model)
 assert.equal(check(ctx.model).status,'pending')
 assert.equal(ctx.model.source,'')

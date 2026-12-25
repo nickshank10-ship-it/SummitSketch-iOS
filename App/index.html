@@ -446,21 +446,22 @@ function compareOutline(model){
  if(!t)return {status:model.sat?'retrace':'pending'}
  const measured=measureOutline(t.points,t.referenceFt)
  if(measured.error)return {status:'retrace'}
- const m=calc(model)
- if(!m.valid)return {status:'incomplete'}
+ const {w,d,o}=model
+ const W=w+2*o,D=d+2*o
+ if(![w,d,o,W,D,W*D].every(Number.isFinite)||w<=0||d<=0||o<0)return {status:'incomplete'}
  const compare=(field,aerial)=>({field,aerial,delta:aerial-field,percent:100*(aerial-field)/field})
- const width=compare(m.W,measured.widthFt),depth=compare(m.D,measured.depthFt),planArea=compare(m.W*m.D,measured.areaSqFt)
+ const width=compare(W,measured.widthFt),depth=compare(D,measured.depthFt),planArea=compare(W*D,measured.areaSqFt)
  const within=(a,b)=>Math.abs(a-b)<=b*(.05+1e-12)
- const swapped=within(measured.widthFt,m.D)&&within(measured.depthFt,m.W)
- const sideMismatch=measured.edgeFt.some((value,i)=>!within(value,i%2?m.D:m.W))
- const status=sideMismatch||!within(measured.areaSqFt,m.W*m.D)?'review':'within'
- return {status,thresholdPct:5,sensitivity:outlineSensitivity(t,measured,m.W,m.D),measured,width,depth,planArea,possibleAxisSwap:sideMismatch&&swapped&&(!within(measured.widthFt,m.W)||!within(measured.depthFt,m.D))}
+ const swapped=within(measured.widthFt,D)&&within(measured.depthFt,W)
+ const sideMismatch=measured.edgeFt.some((value,i)=>!within(value,i%2?D:W))
+ const status=sideMismatch||!within(measured.areaSqFt,W*D)?'review':'within'
+ return {status,thresholdPct:5,sensitivity:outlineSensitivity(t,measured,W,D),measured,width,depth,planArea,possibleAxisSwap:sideMismatch&&swapped&&(!within(measured.widthFt,W)||!within(measured.depthFt,D))}
 }
 function satellite(){
  const result=compareOutline(job)
  if(result.status==='pending')return 'Satellite check pending'
  if(result.status==='retrace')return 'Trace all four corners to refresh this older or incomplete satellite comparison.'
- if(result.status==='incomplete')return 'Complete dimensions first.'
+ if(result.status==='incomplete')return 'Enter positive building width and depth and a nonnegative overhang.'
  const delta=x=>(x>0?'+':'')+fmt(x)
  const row=(title,metric,unit)=>'<div class="line">'+title+' · '+fmt(metric.field)+' → '+fmt(metric.aerial)+' '+unit+'<br><b>'+delta(metric.delta)+' '+unit+' ('+delta(metric.percent)+'%)</b></div>'
  const sensitivity=result.sensitivity,range=sensitivity.planSqFt
@@ -497,7 +498,7 @@ function render(){
  h+=groundPanel(job,photos)
  h+='<section><span class=tag>Preliminary takeoff · '+new Date().toLocaleDateString()+'</span><p>Field verification required. One rectangle only. No valleys, additions or dormers.</p><div class=warn>'+satellite()+'</div>'+[['Width × depth × height',[job.w,job.d,job.h].join(' × ')+' ft'],['Pitch',job.p+'/12'],['Overhang',job.o+' ft'],['Roof plan',fmt(m.W*m.D)+' ft²'],['Order incl. '+job.waste+'% waste',fmt(m.order)+' SQ'],['Ridge',fmt(m.ridge)+' ft'],['Eaves',fmt(m.eave)+' ft'],['Rakes',fmt(m.rake)+' ft'],['Hips',fmt(m.hips)+' ft'],['Front / rear each',fmt(job.w*job.h)+' ft²'],['Left / right each',fmt(m.gross/2-job.w*job.h)+' ft²'],['Gross walls',fmt(m.gross)+' ft²'],['Openings',fmt(job.open)+' ft²']].map(([a,b])=>'<div class="line row">'+a+'<b>'+b+'</b></div>').join('')+'<p>Photo readings (history) · '+esc(job.log.join(' · ')||'No ground traces')+'</p></section>'+roofPlan(job)+wallReport(job)+'<div class="row hide"><button class=primary onclick="printIt()">Print / PDF</button><button onclick="exportIt(1)">3D OBJ</button><button onclick="exportIt(2)">Footprint XML</button><button onclick="exportIt(3)">Data JSON</button></div><p>Experimental converter XML. Wall dimensions use the footprint as a centerline. Roof planes, gables and openings are in the report and JSON only. Xactimate ESX import remains unverified.</p>'
  }}
- if(tab===2){selected=8;h+='<section><h2>Satellite cross-check</h2><p>Use a licensed, straight overhead image with a visible scale bar. Trace one rectangular roof. Replacing the image clears its source and comparison. Compare outer roof edges, including overhangs. Oblique imagery distorts lengths.</p>'+pick(8,'Choose satellite image')+'<label>Source and imagery date<input value="'+esc(job.source)+'" onchange="change(\'source\',this.value)"></label></section>'+tracePanel(true)+'<div class=warn><b>Last applied trace</b><br>'+(m.valid?satellite():'Complete dimensions first')+'</div>'}
+ if(tab===2){selected=8;h+='<section><h2>Satellite cross-check</h2><p>Use a licensed, straight overhead image with a visible scale bar. Trace one rectangular roof. Replacing the image clears its source and comparison. Compare outer roof edges, including overhangs. Oblique imagery distorts lengths.</p>'+pick(8,'Choose satellite image')+'<label>Source and imagery date<input value="'+esc(job.source)+'" onchange="change(\'source\',this.value)"></label></section>'+tracePanel(true)+'<div class=warn><b>Last applied trace</b><br>'+satellite()+'</div>'}
  if(tab===4)h='<h2>Monthly plans</h2><p>Beta preview · no purchases or charges.</p>'+[['Field','5 reports','49.99'],['Pro','12 reports','99.99'],['Unlimited','Unlimited reports','199.99']].map(([a,b,c])=>'<section class=row><div><h3>'+a+'</h3>'+b+'</div><h2>$'+c+'</h2></section>').join('')+(bridge?'<button onclick="bridge.postMessage({action:\'plans\'})">Check Apple prices</button>':'')
  $('page').innerHTML=h
  if($('model')){draw();let prev;$('model').onpointerdown=e=>{prev=e.clientX;e.target.setPointerCapture(e.pointerId)};$('model').onpointermove=e=>{if(e.target.hasPointerCapture(e.pointerId)){angle+=(e.clientX-prev)/90;prev=e.clientX;draw()}}}

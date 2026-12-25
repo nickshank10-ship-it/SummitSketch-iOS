@@ -30,9 +30,9 @@ def check_settings(rows):
 def options(root, build, source):
     check(build.isascii() and build.isdecimal() and int(build) > 0, "Invalid build number")
     props = plistlib.loads((root / "Info.plist").read_bytes())["ApplicationProperties"]
-    # Unsigned archives may omit Team. The resolved Release settings must
+    # Unsigned archives may omit Team or leave it empty. The resolved Release settings must
     # still match TEAM, and the export pins that same team explicitly.
-    check(props.get("Team", TEAM) == TEAM, "Wrong archive team")
+    check(props.get("Team", "") in ("", TEAM), "Wrong archive team")
     check(not props.get("SigningIdentity"), "Expected an unsigned archive")
     check(props.get("CFBundleIdentifier") == BUNDLE, "Wrong archive bundle")
     apps = list((root / "Products/Applications").glob("*.app"))

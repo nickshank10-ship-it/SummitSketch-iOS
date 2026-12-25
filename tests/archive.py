@@ -33,6 +33,9 @@ with tempfile.TemporaryDirectory() as temp:
     assert export['testFlightInternalTestingOnly'] is True
     assert export['manageAppVersionAndBuildNumber'] is False
     assert export['teamID'] == TEAM and export['destination'] == "upload"
+    unsigned = {k:v for k,v in props.items() if k != "Team"}
+    assert run(unsigned) == export
+    rejected(dict(unsigned, SigningIdentity="unexpected"))
     for key in props:
         rejected({**props, key:"wrong"})
     for key in info:
@@ -41,7 +44,7 @@ with tempfile.TemporaryDirectory() as temp:
     rejected(props, dict(info, UIDeviceFamily=[1]))
     (app / 'index.html').write_bytes(b'old')
     rejected()
-    print('Internal export settings verified. All 12 invalid archive fixtures rejected.')
+    print('Internal export settings verified. All 13 invalid archive fixtures rejected.')
 
 from verify_archive import check_settings
 settings = dict(PRODUCT_BUNDLE_IDENTIFIER=BUNDLE, DEVELOPMENT_TEAM=TEAM,

@@ -39,17 +39,15 @@ elif args == ["-help"]:
     if fail!="unsupported":
         print("testFlightInternalTestingOnly")
 else:
-    key=Path(args[args.index("-authenticationKeyPath")+1])
-    assert key.stat().st_mode & 0o777 == 0o600
-    assert key.read_text().strip()=="synthetic-canary"
-    assert "-allowProvisioningUpdates" in args
     if args[-1]=="archive":
         assert "CURRENT_PROJECT_VERSION=27" in args
+        assert "CODE_SIGNING_ALLOWED=NO" in args
+        assert "-allowProvisioningUpdates" not in args and "-authenticationKeyPath" not in args
         record("archive")
         root=Path("Summit.xcarchive")
         app=root/"Products/Applications/SummitSketch.app"
         app.mkdir(parents=True)
-        props=dict(Team=team,CFBundleIdentifier=bundle,CFBundleVersion="27")
+        props=dict(CFBundleIdentifier=bundle,CFBundleVersion="27")
         (root/"Info.plist").write_bytes(plistlib.dumps(dict(ApplicationProperties=props)))
         info=dict(CFBundleIdentifier=bundle,CFBundleVersion="27",UIDeviceFamily=[1,2],
                   CFBundleSupportedPlatforms=["iPhoneOS"],NSCameraUsageDescription="Photo",
@@ -57,6 +55,10 @@ else:
         (app/"Info.plist").write_bytes(plistlib.dumps(info))
         (app/"index.html").write_text("wrong" if fail=="content" else "test")
     else:
+        key=Path(args[args.index("-authenticationKeyPath")+1])
+        assert key.stat().st_mode & 0o777 == 0o600
+        assert key.read_text().strip()=="synthetic-canary"
+        assert "-allowProvisioningUpdates" in args
         assert args[0]=="-exportArchive"
         opts=plistlib.loads(Path(args[args.index("-exportOptionsPlist")+1]).read_bytes())
         assert opts["testFlightInternalTestingOnly"] is True
@@ -65,9 +67,9 @@ else:
         record("export")
 '''
 
-stages = ["access","settings","help","archive","signature","export"]
+stages = ["access","settings","help","archive","export"]
 cases = {"operation":0,"branch":0,"missing":0,"target":2,"unsupported":3,"content":4,
-         **{stage:i+1 for i,stage in enumerate(stages)}, "success":6}
+         **{stage:i+1 for i,stage in enumerate(stages)}, "success":5}
 for case, count in cases.items():
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)

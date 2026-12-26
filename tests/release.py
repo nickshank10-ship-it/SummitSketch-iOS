@@ -47,9 +47,10 @@ else:
         root=Path("Summit.xcarchive")
         app=root/"Products/Applications/SummitSketch.app"
         app.mkdir(parents=True)
+        (app/"SummitSketch").write_bytes(b"fixture binary")
         props=dict(CFBundleIdentifier=bundle,CFBundleVersion="27")
         (root/"Info.plist").write_bytes(plistlib.dumps(dict(ApplicationProperties=props)))
-        info=dict(CFBundleIdentifier=bundle,CFBundleVersion="27", CFBundleShortVersionString="0.1.0",UIDeviceFamily=[1,2],
+        info=dict(CFBundleIdentifier=bundle,CFBundleVersion="27", CFBundleShortVersionString="0.1.0", CFBundleExecutable="SummitSketch",UIDeviceFamily=[1,2],
                   CFBundleSupportedPlatforms=["iPhoneOS"],NSCameraUsageDescription="Photo",
                   NSPhotoLibraryUsageDescription="Select")
         (app/"Info.plist").write_bytes(plistlib.dumps(info))

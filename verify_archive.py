@@ -40,6 +40,9 @@ def options(root, build, source):
     check(len(apps) == 1 and apps[0].name == "SummitSketch.app", "Unexpected application")
     app = apps[0]
     info = plistlib.loads((app / "Info.plist").read_bytes())
+    executable = app / "SummitSketch"
+    check(info.get("CFBundleExecutable") == executable.name, "Wrong app executable")
+    check(executable.is_file() and executable.stat().st_size > 0, "Missing or empty app executable")
     check(info.get("CFBundleIdentifier") == BUNDLE, "Wrong product bundle")
     check(info.get("CFBundleShortVersionString") == MARKETING_VERSION, "Wrong marketing version")
     check(info.get("CFBundleVersion") == build == props.get("CFBundleVersion"), "Wrong build")

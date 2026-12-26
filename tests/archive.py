@@ -13,7 +13,7 @@ with tempfile.TemporaryDirectory() as temp:
     app.mkdir(parents=True)
     (app / 'index.html').write_bytes(source.read_bytes())
     props = dict(Team=TEAM, CFBundleIdentifier=BUNDLE, CFBundleVersion="27")
-    info = dict(CFBundleIdentifier=BUNDLE, CFBundleVersion="27", CFBundleShortVersionString="0.1.0", UIDeviceFamily=[1,2],
+    info = dict(CFBundleIdentifier=BUNDLE, CFBundleVersion="27", CFBundleShortVersionString="0.1.0", CFBundleExecutable="SummitSketch", UIDeviceFamily=[1,2],
                 CFBundleSupportedPlatforms=["iPhoneOS"], NSCameraUsageDescription="Capture",
                 NSPhotoLibraryUsageDescription="Select")
 
@@ -29,6 +29,11 @@ with tempfile.TemporaryDirectory() as temp:
             return
         raise AssertionError("Incorrect archive accepted")
 
+    rejected()
+    executable = app / "SummitSketch"
+    executable.touch()
+    rejected()
+    executable.write_bytes(b"fixture binary")
     export = run()
     assert export['testFlightInternalTestingOnly'] is True
     assert export['manageAppVersionAndBuildNumber'] is False
@@ -47,7 +52,7 @@ with tempfile.TemporaryDirectory() as temp:
     rejected(props, dict(info, UIDeviceFamily=[1]))
     (app / 'index.html').write_bytes(b'old')
     rejected()
-    print('Internal export settings verified. All 16 invalid archive fixtures rejected.')
+    print('Internal export settings verified. All 19 invalid archive fixtures rejected.')
 
 from verify_archive import check_settings
 settings = dict(PRODUCT_BUNDLE_IDENTIFIER=BUNDLE, DEVELOPMENT_TEAM=TEAM,

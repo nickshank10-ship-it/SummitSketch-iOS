@@ -74,3 +74,13 @@ assert.ok(damaged.frames.every(frame=>typeof frame==='string'&&frame.length>data
 
 vm.runInContext("photos={0:'data:image/jpeg;base64,',4:{}};selected=0",ctx)
 assert.doesNotMatch(ctx.pick(0,'Front'),/<img/)
+
+ctx.window.webkit.messageHandlers.field.postMessage=m=>sent.push(m)
+vm.runInContext("photos[1]='data:image/jpeg;base64,fixture';exportIt(3)",ctx)
+const report=sent.at(-1)
+assert.equal(report.action,'json')
+const coverageReport=JSON.parse(report.text).photoCoverage
+assert.equal(coverageReport.count,1)
+assert.equal(coverageReport.extras,0)
+assert.equal(coverageReport.missing.length,7)
+assert.ok(!report.text.includes('data:image/jpeg;base64,'))

@@ -511,7 +511,7 @@ function render(){
  let h='<div class="row"><span class=tag>'+(job.demo?'Example project':'Current project')+' · '+count+'/8 views</span><details class=hide><summary>New project</summary><button onclick="resetJob()">Clear current draft &amp; start</button></details></div>'
  h+=tab===0?'<label>Address or project<input value="'+esc(job.name)+'" onchange="job.name=this.value;save()"></label>':'<h2>'+esc(job.name||'Untitled building')+'</h2>'
  if(job.demo&&tab!==4)h+='<div class=warn>Sample dimensions · start a new project before field use.</div>'
- if(tab===0)h+='<section><h2>Walk the perimeter</h2><p>Start at the front. Keep the foundation, corners and eaves in view. Take overlapping shots between stops, including obscured returns. Include a measured reference on each face.</p><div class=grid>'+views.map((v,i)=>pick(i,(hasJPEGData(photos[i])?'✓ ':'＋ ')+v)).join('')+'</div><br>'+pick(9,'Add overlapping photos · '+Object.keys(photos).filter(i=>i>=9).length+' added',true)+'</section><section><h3>Photo mesh · iOS</h3><p>'+coverageText(capture)+'</p><p>Use a dense set with roughly 70% overlap. This experimental USDZ is separate from the dimensioned model. Eight views alone may fail.</p><button onclick="mesh()">Reconstruct & share USDZ</button></section><button class=primary onclick="go(1)">Measure building →</button>'
+ if(tab===0)h+='<section><h2>Walk the perimeter</h2><p>Start at the front. Keep the foundation, corners and eaves in view. Take overlapping shots between stops, including obscured returns. Include a measured reference on each face.</p><div class=grid>'+views.map((v,i)=>pick(i,(hasJPEGData(photos[i])?'✓ ':'＋ ')+v)).join('')+'</div><br>'+pick(9,'Add overlapping photos · '+capture.extras+' unique',true)+'</section><section><h3>Photo mesh · iOS</h3><p>'+coverageText(capture)+'</p><p>Use a dense set with roughly 70% overlap. This experimental USDZ is separate from the dimensioned model. Eight views alone may fail.</p><button onclick="mesh()">Reconstruct & share USDZ</button></section><button class=primary onclick="go(1)">Measure building →</button>'
  if(tab===1||tab===3){
  if(m.valid)h+='<section class=hero><div class=row><small>3D  /  '+(job.hip?'HIP':'GABLE')+'</small><small class=hide>Drag to rotate ↻</small></div><canvas id=model width=900 height=420></canvas><div class=row>'+[['Roof ft²',m.area],['Squares',m.area/100],['Net wall ft²',m.net]].map(([l,v])=>'<div><small>'+l+'</small><b>'+fmt(v)+'</b></div>').join('')+'</div></section>'
  else h+='<p class=warn>Enter positive width, depth, height and pitch up to 36/12. Hip width must equal or exceed depth. Check openings and overhang.</p>'
@@ -788,7 +788,12 @@ function exportIt(i){
    return
   }
  }
- let data=i===1?'# SummitSketch, feet, Z up\n'+v.map(p=>'v '+p.join(' ')).concat([...faces,...roof].map(f=>'f '+f.map(x=>x+1).join(' '))).join('\n'):i===2?xml:JSON.stringify({units:'ft',job,groundComparison:groundChecks(job,photos),quantities:calc(job),satelliteComparison:compareOutline(job),roofSchedule:roofSchedule(job),elevations:elevationSchedule(job),mesh:{v,faces,roof}},null,2)
+ let photoCoverage
+ if(i===3){
+  const {count,missing,duplicates,skipped,extras}=coverage(photos)
+  photoCoverage={count,missing,duplicates,skipped,extras}
+ }
+ let data=i===1?'# SummitSketch, feet, Z up\n'+v.map(p=>'v '+p.join(' ')).concat([...faces,...roof].map(f=>'f '+f.map(x=>x+1).join(' '))).join('\n'):i===2?xml:JSON.stringify({units:'ft',job,photoCoverage,groundComparison:groundChecks(job,photos),quantities:calc(job),satelliteComparison:compareOutline(job),roofSchedule:roofSchedule(job),elevations:elevationSchedule(job),mesh:{v,faces,roof}},null,2)
  if(bridge)return bridge.postMessage({action:ext,text:data})
  let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data]));a.download='SummitSketch.'+ext;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
 }

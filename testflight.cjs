@@ -144,16 +144,27 @@ async function main(){
  }
  const number=env.STATUS_BUILD
  if(!validNumber(number))throw Error('number')
- const attempts=env.AFTER_UPLOAD==='true'?5:1
- for(let i=0;i<attempts;i++){
-  const status=await inspect(number)
-  console.log('SummitSketch build '+number+' — '+messages[status])
-  if(status==='ASSIGNED')return
-  if(!['WAITING','PROCESSING'].includes(status)||i===attempts-1){process.exitCode=2;return}
-  await wait(30000)
- }
+ if(!await pollBuild(number,env.AFTER_UPLOAD==='true'?5:1))process.exitCode=2
 }
-module.exports={inspect,teamToken,verifyAccess,verifyAudience,checkUnusedBuild}
+async function pollBuild(number,attempts,probe=inspect,pause=wait,log=console.log){
+ for(let i=0;i<attempts;i++){
+  let status
+  try{status=await probe(number)}
+  catch(error){
+   const temporary=error.status===429||[500,502,503,504].includes(error.status)
+   if(!temporary||i===attempts-1)throw error
+   log('Apple status check temporarily unavailable. Retrying the read-only check.')
+   await pause(30000)
+   continue
+  }
+  log('SummitSketch build '+number+' — '+messages[status])
+  if(status==='ASSIGNED')return true
+  if(!['WAITING','PROCESSING'].includes(status)||i===attempts-1)return false
+  await pause(30000)
+ }
+ return false
+}
+module.exports={inspect,teamToken,verifyAccess,verifyAudience,checkUnusedBuild,pollBuild}
 if(require.main===module)main().catch(e=>{
  if(['occupied or uncertain','retry'].includes(e.message)){
   console.error('Upload stopped. Check the existing build with status. Use a fresh upload dispatch only if needed.')

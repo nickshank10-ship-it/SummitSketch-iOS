@@ -105,3 +105,23 @@ async function test(){
  console.log(checks+' simulated TestFlight states passed. Local disposable signature verified.')
 }
 test().catch(err=>{console.error(err.message);process.exitCode=1})
+
+const {pollBuild}=require('../testflight.cjs')
+async function testPolling(){
+ const flags=[429,503,'PROCESSING','ASSIGNED']
+ const pauses=[]
+ assert.equal(await pollBuild('42',5,async number=>{
+  assert.equal(number,'42')
+  const response=flags.shift()
+  if(typeof response==='number')throw Object.assign(Error('fixture'),{status:response})
+  return response
+ },async ms=>pauses.push(ms),()=>{}),true)
+ assert.deepEqual(pauses,[30000,30000,30000])
+ for(const code of [401,403,503]){
+  await assert.rejects(pollBuild('42',code===503?1:5,async()=>{
+   throw Object.assign(Error('fixture'),{status:code})
+  },()=>assert.fail('Unexpected retry'),()=>{}),/fixture/)
+ }
+ console.log('Read-only polling retries transient Apple responses and stops on auth failures')
+}
+testPolling().catch(error=>{console.error(error);process.exitCode=1})

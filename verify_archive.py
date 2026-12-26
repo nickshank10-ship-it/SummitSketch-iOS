@@ -5,6 +5,7 @@ import os
 import plistlib
 from pathlib import Path
 
+MARKETING_VERSION = "0.1.0"
 TEAM = "69UM8GNTG3"
 BUNDLE = "com.nickshank.summitsketch"
 
@@ -21,7 +22,7 @@ def check_settings(rows):
     settings = row.get("buildSettings", {})
     expected = dict(PRODUCT_BUNDLE_IDENTIFIER=BUNDLE, DEVELOPMENT_TEAM=TEAM,
                     CONFIGURATION="Release", PLATFORM_NAME="iphoneos",
-                    FULL_PRODUCT_NAME="SummitSketch.app", MARKETING_VERSION="0.1.0",
+                    FULL_PRODUCT_NAME="SummitSketch.app", MARKETING_VERSION=MARKETING_VERSION,
                     PRODUCT_TYPE="com.apple.product-type.application")
     for name, value in expected.items():
         check(settings.get(name) == value, "Unexpected release setting " + name)
@@ -40,6 +41,7 @@ def options(root, build, source):
     app = apps[0]
     info = plistlib.loads((app / "Info.plist").read_bytes())
     check(info.get("CFBundleIdentifier") == BUNDLE, "Wrong product bundle")
+    check(info.get("CFBundleShortVersionString") == MARKETING_VERSION, "Wrong marketing version")
     check(info.get("CFBundleVersion") == build == props.get("CFBundleVersion"), "Wrong build")
     check(info.get("CFBundleSupportedPlatforms") == ["iPhoneOS"], "Device archive required")
     check(set(info.get("UIDeviceFamily", [])) == {1, 2}, "Missing iPhone or iPad support")

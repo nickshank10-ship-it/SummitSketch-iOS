@@ -13,7 +13,7 @@ with tempfile.TemporaryDirectory() as temp:
     app.mkdir(parents=True)
     (app / 'index.html').write_bytes(source.read_bytes())
     props = dict(Team=TEAM, CFBundleIdentifier=BUNDLE, CFBundleVersion="27")
-    info = dict(CFBundleIdentifier=BUNDLE, CFBundleVersion="27", UIDeviceFamily=[1,2],
+    info = dict(CFBundleIdentifier=BUNDLE, CFBundleVersion="27", CFBundleShortVersionString="0.1.0", UIDeviceFamily=[1,2],
                 CFBundleSupportedPlatforms=["iPhoneOS"], NSCameraUsageDescription="Capture",
                 NSPhotoLibraryUsageDescription="Select")
 
@@ -40,13 +40,14 @@ with tempfile.TemporaryDirectory() as temp:
     rejected(dict(unsigned, SigningIdentity="unexpected"))
     for key in props:
         rejected({**props, key:"wrong"})
+    rejected(props, dict(info, CFBundleShortVersionString="0.2.0"))
     for key in info:
         rejected(props, {k:v for k,v in info.items() if k != key})
     rejected(props, dict(info, CFBundleSupportedPlatforms=['iPhoneSimulator']))
     rejected(props, dict(info, UIDeviceFamily=[1]))
     (app / 'index.html').write_bytes(b'old')
     rejected()
-    print('Internal export settings verified. All 14 invalid archive fixtures rejected.')
+    print('Internal export settings verified. All 16 invalid archive fixtures rejected.')
 
 from verify_archive import check_settings
 settings = dict(PRODUCT_BUNDLE_IDENTIFIER=BUNDLE, DEVELOPMENT_TEAM=TEAM,

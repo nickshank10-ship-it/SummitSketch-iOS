@@ -40,3 +40,12 @@ console.log(count+' synthetic footprints read successfully by the converter read
 // A tiny width may pass the area check while rounding its wall length by 25%.
 for(const pair of [[.8/1524,30],[30,.8/1524]])
  assert.throws(()=>ctx.sketch({w:pair[0],d:pair[1],h:10}),/width or depth/)
+
+const exportStatus={}
+ctx.document={getElementById:id=>id==='exportStatus'?exportStatus:null}
+vm.runInContext('job.w=.8/1524;exportIt(2)',ctx)
+assert.match(exportStatus.textContent,/width or depth/)
+assert.equal(sent.length,1)
+vm.runInContext('job.w=46;exportIt(2)',ctx)
+assert.equal(exportStatus.textContent,'')
+assert.equal(sent.length,2)

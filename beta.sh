@@ -15,14 +15,14 @@ env -u KEY -u ID -u ISSUER xcodebuild -scheme SummitSketch -configuration Releas
 folder=$(mktemp -d "$RUNNER_TEMP/summit.XXXXXXXX")
 key="$folder/AuthKey_$ID.p8"
 trap 'rm -f "$key" "$folder/help"; rmdir "$folder"' EXIT
-printf '%s\n' "$KEY" > "$key"
-unset KEY
-auth=(-allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$ID" -authenticationKeyIssuerID "$ISSUER")
 xcodebuild -help > "$folder/help" 2>&1
 grep -q testFlightInternalTestingOnly "$folder/help" || { rm -f "$folder/help"; echo "Xcode lacks internal-only export."; exit 1; }
 rm -f "$folder/help"
 xcodebuild -scheme SummitSketch -configuration Release -destination 'generic/platform=iOS' -archivePath Summit.xcarchive CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" CODE_SIGNING_ALLOWED=NO archive
 python3 verify_archive.py
+printf '%s\n' "$KEY" > "$key"
+unset KEY
+auth=(-allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$ID" -authenticationKeyIssuerID "$ISSUER")
 # Development provisioning requires registered devices. Sign at distribution only.
 echo "Archive contents verified. Requesting automatic distribution signing for internal TestFlight."
 xcodebuild -exportArchive -archivePath Summit.xcarchive -exportPath dist -exportOptionsPlist export.plist "${auth[@]}"

@@ -43,6 +43,7 @@ else:
         assert "CURRENT_PROJECT_VERSION=27" in args
         assert "CODE_SIGNING_ALLOWED=NO" in args
         assert "-allowProvisioningUpdates" not in args and "-authenticationKeyPath" not in args
+        assert not list(Path(os.environ["RUNNER_TEMP"]).rglob("*.p8"))
         record("archive")
         root=Path("Summit.xcarchive")
         app=root/"Products/Applications/SummitSketch.app"

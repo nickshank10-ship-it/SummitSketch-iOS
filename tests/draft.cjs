@@ -65,7 +65,7 @@ assert.deepEqual(disk.get(1).keys,[])
 disk.get(1).keys=['3']
 boot(false)
 console.log('60-photo draft migration, write isolation, abort, retry, reset and missing image checks passed')
-for(const mode of ['timeout','blocked','success']){
+for(const mode of ['timeout','blocked','success','damaged']){
  const main={},storage={},req={}
  let timeout,closed=0,draws=0,aborts=0
  const ctx=vm.createContext({window:{},document:{querySelector:()=>main,getElementById:()=>storage,body:{dataset:{}}},
@@ -75,11 +75,13 @@ for(const mode of ['timeout','blocked','success']){
  assert.equal(main.inert,true)
  const read={}
  req.result={close(){closed++},transaction(){return {objectStore:()=>({get:()=>read})}}}
- if(mode==='success'){
+ if(mode==='success'||mode==='damaged'){
   req.onsuccess()
   assert.equal(timeout,null)
+  if(mode==='damaged')read.result={format:2}
   read.onsuccess()
-  assert.equal(vm.runInContext('!!db',ctx),true)
+  assert.equal(vm.runInContext('!!db',ctx),mode==='success')
+  assert.equal(closed,mode==='damaged'?1:0)
  }else{
   if(mode==='timeout')timeout()
   else req.onblocked()

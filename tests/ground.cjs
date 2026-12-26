@@ -56,3 +56,8 @@ run("render=originalRender")
 run("tab=3;photos={0:'a',4:'b'};job.ground={w:{0:40,4:48}};render()")
 assert.match(page.innerHTML,/Conflicting traces/)
 assert.match(page.innerHTML,/Front 40 ft · Rear 48 ft/)
+
+run("photos={0:'data:image/jpeg;base64,front',4:'data:image/jpeg;base64,rear',9:'data:image/jpeg;base64,extra'};render()")
+assert.match(page.innerHTML,/Ground photo coverage · 2\/8 elevations/)
+assert.match(page.innerHTML,/Still needed · Front right/)
+assert.match(page.innerHTML,/Unique extra photos · 1/)

@@ -164,12 +164,16 @@ async function upload(i,files){
  clearScale();save();render()
  note([skipped?'Repeated photos skipped · '+skipped:'',failed?'Unreadable photos · '+failed+'. Try JPEG.':''].filter(Boolean).join(' / '))
 }
+const jpegPrefix='data:image/jpeg;base64,'
+function hasJPEGData(image){
+ return typeof image==='string'&&image.startsWith(jpegPrefix)&&image.length>jpegPrefix.length
+}
 function coverage(collection){
  const seen=new Map(),missing=[],duplicates=[],frames=[]
  let skipped=0
  for(let key of [...views.keys(),...Object.keys(collection).map(Number).filter(k=>k>=9).sort((a,b)=>a-b)]){
   const image=collection[key]
-  if(!image){if(key<8)missing.push(views[key]);continue}
+  if(!hasJPEGData(image)){if(key<8)missing.push(views[key]);continue}
   if(seen.has(image)){
    if(key<8)duplicates.push(views[key]+' repeats '+views[seen.get(image)])
    else skipped++
@@ -194,12 +198,12 @@ function coverageText(c){
 let scan=null,scanNumber=0
 function meshFrame(token,index){
  if(!scan||token!==scan.token||index!==scan.next||index>=scan.frames.length)return null
- const image=scan.frames[index],prefix='data:image/jpeg;base64,'
- if(!image.startsWith(prefix)||image.length===prefix.length)return null
+ const image=scan.frames[index]
+ if(!hasJPEGData(image))return null
  scan.frames[index]=null
  scan.next++
  note('Preparing ground photo '+scan.next+' of '+scan.frames.length+'…')
- return image.slice(prefix.length)
+ return image.slice(jpegPrefix.length)
 }
 function meshFinished(token){
  if(scan?.token===token)scan=null

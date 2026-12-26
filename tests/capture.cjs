@@ -66,3 +66,8 @@ assert.ok(native.includes('return meshFrame(token, index)'))
 assert.ok(native.includes('await stageFrame(token,index,dir)'))
 assert.ok(!native.includes('input["images"]'))
 console.log('120-frame simulated transfer, snapshot isolation, duplicates, out-of-order, interrupted and failed starts passed')
+
+const damaged=ctx.coverage({...inputs,0:data(''),2:data(2),4:{},6:data(6),12:'data:image/png;base64,invalid'})
+assert.equal(damaged.count,6)
+assert.deepEqual(Array.from(damaged.missing),['Front','Rear'])
+assert.ok(damaged.frames.every(frame=>typeof frame==='string'&&frame.length>data('').length))

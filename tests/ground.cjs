@@ -1,7 +1,7 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict')
 const src=fs.readFileSync('App/index.html','utf8').split('<script>')[1].split('</script>')[0]
 const status={},sent=[]
-const ctx=vm.createContext({window:{webkit:{messageHandlers:{field:{postMessage:m=>sent.push(m)}}}},document:{getElementById:()=>status}})
+const ctx=vm.createContext({window:{webkit:{messageHandlers:{field:{postMessage:m=>sent.push(m)}}}},document:{getElementById:id=>id==='trace'?{width:1600,height:900}:status}})
 const run=s=>vm.runInContext(s,ctx)
 run(src.replace('\nstart()',''))
 run("const originalRender=render;render=()=>{};photos={0:'front',4:'back'};reference=10")
@@ -16,7 +16,10 @@ assert.match(run('groundPanel(job,photos)'),/Conflicting traces/)
 run('exportIt(3)')
 const report=JSON.parse(sent[0].text)
 const result=report.groundComparison[0]
-assert.deepEqual(report.job.straightTraces[1],{
+const {tracedAt,...traceEvidence}=report.job.straightTraces[1]
+assert.equal(new Date(tracedAt).toISOString(),tracedAt)
+assert.deepEqual(traceEvidence,{
+ imagePixels:[1600,900],
  view:'Rear',target:'w',referenceFt:10,points:[[0,0],[100,0],[0,0],[480,0]],value:48
 })
 assert.equal(result.spreadPercent,20)

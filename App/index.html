@@ -708,13 +708,18 @@ function applyTrace(){
   if(Number.isFinite(wall.grossSqFt)&&wall.grossSqFt>0&&cents(v)>wall.remainingSqFt+1e-8)
    return note('This opening exceeds the remaining '+wall.name.toLowerCase()+' wall area. Check its scale or wall assignment.')
  }
+ const traceCanvas=tab===1?$('trace'):null
+ const traceMetadata=tab===1?{
+  tracedAt:new Date().toISOString(),
+  ...(traceCanvas?.width>0&&traceCanvas.height>0?{imagePixels:[traceCanvas.width,traceCanvas.height]}:{})
+ }:null
  if(corrected){
   job.wallReadings??=[]
-  job.wallReadings.push({view:views[selected],imagePixels:[$('trace').width,$('trace').height],referenceFt:[reference,refHeight],points,target,value:v,...(opening?{wall:wallNames[+side]}:{})})
+  job.wallReadings.push({view:views[selected],...traceMetadata,referenceFt:[reference,refHeight],points,target,value:v,...(opening?{wall:wallNames[+side]}:{})})
  }
  if(tab===1&&!corrected&&target!=='p'){
   job.straightTraces??=[]
-  job.straightTraces.push({view:views[selected],target,referenceFt:reference,
+  job.straightTraces.push({...traceMetadata,view:views[selected],target,referenceFt:reference,
    points:points.map(point=>point.slice()),value:v,...(opening?{wall:wallNames[+side]}:{})})
  }
  if(tab===2)rememberOutline(job,points,reference,$('trace'))
@@ -729,7 +734,7 @@ function applyTrace(){
  else{
   if(target==='p'&&!corrected){
    job.pitchTraces??=[]
-   job.pitchTraces.push({view:views[selected],points:points.map(p=>p.slice()),value:v})
+   job.pitchTraces.push({...traceMetadata,view:views[selected],points:points.map(p=>p.slice()),value:v})
   }
   held=recordDimension(target,selected,cents(v),corrected)
  }

@@ -71,3 +71,6 @@ const damaged=ctx.coverage({...inputs,0:data(''),2:data(2),4:{},6:data(6),12:'da
 assert.equal(damaged.count,6)
 assert.deepEqual(Array.from(damaged.missing),['Front','Rear'])
 assert.ok(damaged.frames.every(frame=>typeof frame==='string'&&frame.length>data('').length))
+
+vm.runInContext("photos={0:'data:image/jpeg;base64,',4:{}};selected=0",ctx)
+assert.doesNotMatch(ctx.pick(0,'Front'),/<img/)

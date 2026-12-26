@@ -143,7 +143,7 @@ function change(k,v){
  job[k]=v;save();render()
 }
 function field(k,title){return '<label>'+title+'<input type=number min=0 step=any inputmode=decimal value="'+job[k]+'" onchange="change(\''+k+'\',Math.min(10000,Math.max(0,+this.value||0)))"></label>'}
-function pick(i,title,multi=false){return '<label class=pick>'+(!multi&&photos[i]?'<img class=shot src="'+photos[i]+'">':'')+title+'<input type=file accept="image/*" '+(multi?'multiple':'')+' onchange="upload('+i+',this.files)"></label>'}
+function pick(i,title,multi=false){return '<label class=pick>'+(!multi&&hasJPEGData(photos[i])?'<img class=shot src="'+photos[i]+'">':'')+title+'<input type=file accept="image/*" '+(multi?'multiple':'')+' onchange="upload('+i+',this.files)"></label>'}
 async function upload(i,files){
  const destination=photos
  let skipped=0,failed=0
@@ -511,7 +511,7 @@ function render(){
  let h='<div class="row"><span class=tag>'+(job.demo?'Example project':'Current project')+' · '+count+'/8 views</span><details class=hide><summary>New project</summary><button onclick="resetJob()">Clear current draft &amp; start</button></details></div>'
  h+=tab===0?'<label>Address or project<input value="'+esc(job.name)+'" onchange="job.name=this.value;save()"></label>':'<h2>'+esc(job.name||'Untitled building')+'</h2>'
  if(job.demo&&tab!==4)h+='<div class=warn>Sample dimensions · start a new project before field use.</div>'
- if(tab===0)h+='<section><h2>Walk the perimeter</h2><p>Start at the front. Keep the foundation, corners and eaves in view. Take overlapping shots between stops, including obscured returns. Include a measured reference on each face.</p><div class=grid>'+views.map((v,i)=>pick(i,(photos[i]?'✓ ':'＋ ')+v)).join('')+'</div><br>'+pick(9,'Add overlapping photos · '+Object.keys(photos).filter(i=>i>=9).length+' added',true)+'</section><section><h3>Photo mesh · iOS</h3><p>'+coverageText(capture)+'</p><p>Use a dense set with roughly 70% overlap. This experimental USDZ is separate from the dimensioned model. Eight views alone may fail.</p><button onclick="mesh()">Reconstruct & share USDZ</button></section><button class=primary onclick="go(1)">Measure building →</button>'
+ if(tab===0)h+='<section><h2>Walk the perimeter</h2><p>Start at the front. Keep the foundation, corners and eaves in view. Take overlapping shots between stops, including obscured returns. Include a measured reference on each face.</p><div class=grid>'+views.map((v,i)=>pick(i,(hasJPEGData(photos[i])?'✓ ':'＋ ')+v)).join('')+'</div><br>'+pick(9,'Add overlapping photos · '+Object.keys(photos).filter(i=>i>=9).length+' added',true)+'</section><section><h3>Photo mesh · iOS</h3><p>'+coverageText(capture)+'</p><p>Use a dense set with roughly 70% overlap. This experimental USDZ is separate from the dimensioned model. Eight views alone may fail.</p><button onclick="mesh()">Reconstruct & share USDZ</button></section><button class=primary onclick="go(1)">Measure building →</button>'
  if(tab===1||tab===3){
  if(m.valid)h+='<section class=hero><div class=row><small>3D  /  '+(job.hip?'HIP':'GABLE')+'</small><small class=hide>Drag to rotate ↻</small></div><canvas id=model width=900 height=420></canvas><div class=row>'+[['Roof ft²',m.area],['Squares',m.area/100],['Net wall ft²',m.net]].map(([l,v])=>'<div><small>'+l+'</small><b>'+fmt(v)+'</b></div>').join('')+'</div></section>'
  else h+='<p class=warn>Enter positive width, depth, height and pitch up to 36/12. Hip width must equal or exceed depth. Check openings and overhang.</p>'

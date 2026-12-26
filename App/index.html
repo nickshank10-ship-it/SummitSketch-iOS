@@ -749,6 +749,9 @@ function sketch({w,d,h}){
  if(![w,d,h].every(n=>Number.isFinite(n)&&n>0))throw Error('Check building dimensions before exporting the footprint.')
  const height=Math.round(h*U),x=Math.round(w*U),y=Math.round(d*U)
  if(![height,x,y].every(n=>Number.isSafeInteger(n)&&n>0)||Math.abs(height/h-U)>=2||Math.abs(x*y/(U*U)-w*d)>Math.max(.5,w*d*.01))throw Error('Footprint dimensions cannot be represented at the converter scale.')
+ // Area alone can hide rounding errors in individual wall lengths.
+ if(Math.abs(x/U-w)>w*.01||Math.abs(y/U-d)>d*.01)
+  throw Error('Footprint width or depth loses more than 1% at the converter scale.')
  const vertices=[[0,0],[x,0],[x,y],[0,y]]
  const pool=vertices.map(([u,v])=>[u,v,0].join(' ')).join(' ')
  const nodes=vertices.map((_,i)=>{

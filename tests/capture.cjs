@@ -101,3 +101,22 @@ ctx.setupTrace()
 assert.equal(traceNodes.applyTraceButton.disabled,true)
 assert.equal(traceNodes.trace.onclick,null)
 assert.match(traceNodes.step.textContent,/Replace the photo/)
+
+async function checkPhotoReplacement(){
+ ctx.URL={createObjectURL:()=> 'blob:fixture',revokeObjectURL:()=>{}}
+ ctx.Image=class {async decode(){throw Error('Unreadable photo')}}
+ vm.runInContext("selected=1;reference=8;points=[[0,0]];render=()=>{};save=()=>{}",ctx)
+ traceNodes.status={}
+ await ctx.upload(1,[{}])
+ assert.match(traceNodes.status.textContent,/Unreadable photos/)
+ assert.equal(vm.runInContext("reference",ctx),8)
+ assert.equal(vm.runInContext("points.length",ctx),1)
+
+ ctx.Image=class {width=10;height=10;async decode(){}}
+ ctx.document.createElement=()=>({getContext:()=>({drawImage(){}}),toDataURL:()=>data('replacement')})
+ await ctx.upload(1,[{}])
+ assert.equal(vm.runInContext("photos[1]",ctx),data('replacement'))
+ assert.equal(vm.runInContext("reference",ctx),0)
+ assert.equal(vm.runInContext("points.length",ctx),0)
+}
+checkPhotoReplacement().catch(error=>{console.error(error);process.exitCode=1})

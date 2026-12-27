@@ -585,11 +585,17 @@ function wallTrace(pts,width,height,mode,edges=[]){
 let plane=false,refHeight=0
 function clearScale(){points=[];reference=0;refHeight=0}
 function tracePanel(sat){
- if(!sat&&selected===8)selected=0
- let choices=views.map((v,i)=>photos[i]?'<option value="'+i+'" '+(selected==i?'selected':'')+'>'+v+'</option>':'').join('')
- if(!sat&&!choices)return '<button onclick="go(0)">Add photos to measure →</button>'
- if(!sat&&!photos[selected])selected=views.findIndex((_,i)=>photos[i])
- if(!photos[selected])return ''
+ let choices=''
+ if(sat){
+  if(!hasJPEGData(photos[8]))return ''
+ }else{
+  if(!views[selected]||!hasJPEGData(photos[selected])){
+   selected=views.findIndex((_,i)=>hasJPEGData(photos[i]))
+   clearScale()
+  }
+  if(selected<0)return '<button onclick="go(0)">Add photos to measure →</button>'
+  choices=views.map((view,i)=>hasJPEGData(photos[i])?'<option value="'+i+'" '+(selected===i?'selected':'')+'>'+view+'</option>':'').join('')
+ }
  const corrected=!sat&&plane
  const measurement=target==='open'?'three consecutive corners of the opening':target==='p'?'both ends of the horizontal gable base and then its centered peak':'both ends of the target edge'
  const options=Object.entries({w:'Front width',d:'Side depth',h:'Wall height',...(job.hip?{}:{p:'Pitch from gable end'}),open:'Add rectangular opening'}).map(([k,v])=>'<option value="'+k+'" '+(k===target?'selected':'')+'>'+v+'</option>').join('')

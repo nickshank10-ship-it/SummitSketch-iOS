@@ -32,9 +32,10 @@ for(const bad of [pts.slice(0,5),pts.map(([x,y])=>[x*.1,y*.1]),[pts[0],pts[2],pt
 }
 assert.equal(wallTrace(pts,0,6,'w'),undefined);checks++
 vm.runInContext(`
- photos[0]='image';plane=true
+ photos[0]='data:image/jpeg;base64,fixture'; photos[8]=photos[0]; plane=true
  if(!tracePanel(false).includes('Reference height'))throw Error('No calibration control')
- if(tracePanel(true).includes('Reference height'))throw Error('Satellite mode leaked calibration')
+ selected=8
+ if(!tracePanel(true).includes('scale bar')||tracePanel(true).includes('Reference height'))throw Error('Satellite mode leaked calibration')
 `,context)
 console.log(checks+' projection checks and 2 interface checks passed')
 const pitch=pts=>context.readTrace(pts,0,'p')

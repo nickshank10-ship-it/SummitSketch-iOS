@@ -118,5 +118,23 @@ async function checkPhotoReplacement(){
  assert.equal(vm.runInContext("photos[1]",ctx),data('replacement'))
  assert.equal(vm.runInContext("reference",ctx),0)
  assert.equal(vm.runInContext("points.length",ctx),0)
+
+ const pending=new Map(),revoked=[]
+ ctx.URL={createObjectURL:file=>file.name,revokeObjectURL:url=>revoked.push(url)}
+ ctx.Image=class {
+  width=10;height=10
+  decode(){return new Promise(resolve=>pending.set(this.src,resolve))}
+ }
+ let jpeg
+ ctx.document.createElement=()=>({getContext:()=>({drawImage(image){jpeg=data(image.src)}}),toDataURL:()=>jpeg})
+ const earlier=ctx.upload(1,[{name:'earlier'}])
+ const latest=ctx.upload(1,[{name:'latest'}])
+ pending.get('latest')()
+ await latest
+ pending.get('earlier')()
+ await earlier
+ assert.equal(vm.runInContext("photos[1]",ctx),data('latest'))
+ assert.deepEqual(revoked,['latest','earlier'])
+
 }
 checkPhotoReplacement().catch(error=>{console.error(error);process.exitCode=1})

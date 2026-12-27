@@ -4,7 +4,7 @@ const status={},sent=[]
 const ctx=vm.createContext({window:{webkit:{messageHandlers:{field:{postMessage:m=>sent.push(m)}}}},document:{getElementById:id=>id==='trace'?{width:1600,height:900}:status}})
 const run=s=>vm.runInContext(s,ctx)
 run(src.replace('\nstart()',''))
-run("const originalRender=render;render=()=>{};photos={0:'front',4:'back'};reference=10")
+run("const originalRender=render;render=()=>{};photos={0:'data:image/jpeg;base64,front',4:'data:image/jpeg;base64,back'};reference=10")
 function trace(slot,length){
  run('selected='+slot+';points=[[0,0],[100,0],[0,0],['+length*10+',0]];applyTrace()')
 }
@@ -30,11 +30,11 @@ assert.equal(run('job.w'),42)
 assert.match(run('groundPanel(job,photos)'),/Within 5%/)
 run("change('w',32)")
 assert.match(run('groundPanel(job,photos)'),/Model differs/)
-run("replacePhoto(4,'new')")
+run("replacePhoto(4,'data:image/jpeg;base64,new')")
 assert.equal(run('groundChecks(job,photos)[0].readings.length'),1)
 trace(4,44)
 assert.equal(run('job.w'),32)
-run("replacePhoto(4,'front')")
+run("replacePhoto(4,'data:image/jpeg;base64,front')")
 trace(4,40)
 assert.equal(run('groundChecks(job,photos)[0].readings.length'),1)
 for(const key of ['w','d','h','p']){
@@ -43,7 +43,7 @@ for(const key of ['w','d','h','p']){
    const values=[10,10+10*delta]
    if(reverse)values.reverse()
    const model={[key]:10,ground:{[key]:{0:values[0],4:values[1],8:200}}}
-   const c=ctx.groundChecks(model,{0:'a',4:'b',8:'satellite'})[0]
+   const c=ctx.groundChecks(model,{0:'data:image/jpeg;base64,a',4:'data:image/jpeg;base64,b',8:'data:image/jpeg;base64,satellite'})[0]
    assert.equal(c.conflict,delta>.05)
    assert.equal(c.readings.length,2)
   }
@@ -53,7 +53,7 @@ console.log('40 cross-view cases plus conflict hold, retrace, manual edit, image
 const page={}
 ctx.document={getElementById:id=>id==='page'?page:null,querySelector:()=>({})}
 run("render=originalRender")
-run("tab=3;photos={0:'a',4:'b'};job.ground={w:{0:40,4:48}};render()")
+run("tab=3;photos={0:'data:image/jpeg;base64,a',4:'data:image/jpeg;base64,b'};job.ground={w:{0:40,4:48}};render()")
 assert.match(page.innerHTML,/Conflicting traces/)
 assert.match(page.innerHTML,/Front 40 ft · Rear 48 ft/)
 
@@ -61,3 +61,7 @@ run("photos={0:'data:image/jpeg;base64,front',4:'data:image/jpeg;base64,rear',9:
 assert.match(page.innerHTML,/Ground photo coverage · 2\/8 elevations/)
 assert.match(page.innerHTML,/Still needed · Front right/)
 assert.match(page.innerHTML,/Unique extra photos · 1/)
+
+run("photos[4]={};render()")
+assert.match(page.innerHTML,/One photo · trace another view/)
+assert.doesNotMatch(page.innerHTML,/Conflicting traces/)

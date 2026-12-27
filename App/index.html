@@ -673,7 +673,7 @@ function groundChecks(model,images){
   const seen=new Set(),readings=[]
   for(const [slot,view] of views.entries()){
    const value=model.ground?.[key]?.[slot]
-   if(!images[slot]||seen.has(images[slot])||!Number.isFinite(value)||value<=0)continue
+   if(!hasJPEGData(images[slot])||seen.has(images[slot])||!Number.isFinite(value)||value<=0)continue
    seen.add(images[slot])
    readings.push({view,value})
   }

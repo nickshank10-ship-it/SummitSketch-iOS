@@ -8,9 +8,10 @@ from uuid import UUID
 def destination(devices):
     choices = []
     for runtime, rows in devices.items():
-        matched = re.fullmatch(r"com\.apple\.CoreSimulator\.SimRuntime\.iOS-(\d+)-(\d+)(?:-\d+)?", runtime)
+        matched = re.fullmatch(r"com\.apple\.CoreSimulator\.SimRuntime\.iOS-(\d+)-(\d+)(?:-(\d+))?", runtime)
         if not matched or int(matched[1]) < 17:
             continue
+        version = tuple(int(part or 0) for part in matched.groups())
         for row in rows:
             if row.get("isAvailable") is not True or not row.get("name", "").startswith("iPhone "):
                 continue
@@ -18,7 +19,7 @@ def destination(devices):
                 identifier = str(UUID(str(row.get("udid")))).upper()
             except ValueError:
                 continue
-            choices.append((int(matched[1]), int(matched[2]), " SE " not in row["name"], row["name"], identifier))
+            choices.append((version, " SE " not in row["name"], row["name"], identifier))
     if not choices:
         raise SystemExit("No available iOS 17+ iPhone simulator. Upload stopped.")
     return max(choices)[-1]

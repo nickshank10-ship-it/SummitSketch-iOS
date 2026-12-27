@@ -605,12 +605,20 @@ function tracePanel(sat){
   guide='<p>Use one flat wall. Choose a large measured rectangle with level top and vertical sides. Tap top left, top right, bottom right, bottom left. Then tap '+measurement+' on that same plane. Avoid projecting eaves or recessed windows.</p><div class=grid><label>Reference width · ft<input type=number step=any min=0 value="'+reference+'" onchange="reference=+this.value"></label><label>Reference height · ft<input type=number step=any min=0 value="'+refHeight+'" onchange="refHeight=+this.value"></label></div>'
  }else if(!sat&&target==='p')guide='<p>Face the gable straight on. Keep the camera level. Tap '+measurement+'. Use a full, symmetrical gable with both ends visible. For an oblique photo, choose angled calibration.</p>'
  else guide='<label>Known '+(sat?'scale bar':'reference')+' length · ft<input type=number min=0 step=any value="'+reference+'" onchange="reference=+this.value"></label><p>Tap both ends of the reference, then '+(sat?'all four outer roof corners in perimeter order, front edge first':measurement+'. Use a straight-on view and keep all points in the same plane')+'.</p>'
- return '<section><h3>Measure from image</h3>'+controls+(!sat&&target==='open'?'<label>Deduct from<select id="deductWall"><option value="">Choose elevation</option>'+wallNames.map((name,i)=>'<option value="'+i+'" '+(selected===2*i?'selected':'')+'>'+name+'</option>').join('')+'</select></label>':'')+guide+(sat?'<button onclick="clearScale();render()">Start new trace</button><p>Apply saves the new comparison. Until then the report keeps the last applied trace.</p>':'')+'<canvas id=trace></canvas><div class=row><button onclick="points.pop();setupTrace()">Undo</button><span id=step></span><button class=primary onclick="applyTrace()">Apply</button></div></section>'
+ return '<section><h3>Measure from image</h3>'+controls+(!sat&&target==='open'?'<label>Deduct from<select id="deductWall"><option value="">Choose elevation</option>'+wallNames.map((name,i)=>'<option value="'+i+'" '+(selected===2*i?'selected':'')+'>'+name+'</option>').join('')+'</select></label>':'')+guide+(sat?'<button onclick="clearScale();render()">Start new trace</button><p>Apply saves the new comparison. Until then the report keeps the last applied trace.</p>':'')+'<canvas id=trace></canvas><div class=row><button onclick="points.pop();setupTrace()">Undo</button><span id=step></span><button id=applyTraceButton class=primary onclick="applyTrace()" disabled>Apply</button></div></section>'
 }
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])
 function setupTrace(){
  let c=$('trace'),im=new Image(),sat=tab===2,corrected=!sat&&plane,n=sat?6:corrected?(['open','p'].includes(target)?7:6):target==='open'?5:target==='p'?3:4
+ const apply=$('applyTraceButton')
+ apply.disabled=true
+ c.onclick=null
+ im.onerror=()=>{
+  if(c.isConnected)$('step').textContent='Could not read this image. Replace the photo and try again.'
+ }
  im.onload=()=>{
+ if(!c.isConnected)return
+ apply.disabled=false
  let g=c.getContext('2d');c.width=im.width;c.height=im.height
  function refresh(){
  g.drawImage(im,0,0);let unit=c.width/c.clientWidth;g.lineWidth=3*unit

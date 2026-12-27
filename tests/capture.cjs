@@ -93,3 +93,11 @@ assert.equal(vm.runInContext("selected",ctx),1)
 assert.equal(vm.runInContext("reference",ctx),0)
 assert.equal(vm.runInContext("points.length",ctx),0)
 assert.equal(ctx.tracePanel(true),'')
+
+const traceNodes={trace:{isConnected:true,onclick:()=>{}},applyTraceButton:{},step:{}}
+ctx.document.getElementById=id=>traceNodes[id]
+ctx.Image=class {set src(value){this.onerror()}}
+ctx.setupTrace()
+assert.equal(traceNodes.applyTraceButton.disabled,true)
+assert.equal(traceNodes.trace.onclick,null)
+assert.match(traceNodes.step.textContent,/Replace the photo/)

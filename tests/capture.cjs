@@ -136,5 +136,13 @@ async function checkPhotoReplacement(){
  assert.equal(vm.runInContext("photos[1]",ctx),data('latest'))
  assert.deepEqual(revoked,['latest','earlier'])
 
+
+ vm.runInContext("photos.metadata='legacy';photos['09']=photos[1]",ctx)
+ const extra=ctx.upload(9,[{name:'overlap'}])
+ pending.get('overlap')()
+ await extra
+ assert.equal(vm.runInContext("photos[9]",ctx),data('overlap'))
+ assert.equal(vm.runInContext("coverage(photos).extras",ctx),1)
+
 }
 checkPhotoReplacement().catch(error=>{console.error(error);process.exitCode=1})

@@ -157,10 +157,18 @@ async function upload(i,files){
  let img=new Image();url=URL.createObjectURL(file);img.src=url;await img.decode()
  if(!current())return
  let c=document.createElement('canvas'),scale=Math.min(1,1920/Math.max(img.width,img.height));c.width=img.width*scale;c.height=img.height*scale;c.getContext('2d').drawImage(img,0,0,c.width,c.height)
- let key=i===9?Math.max(8,...Object.keys(photos).map(Number))+1:i
  const image=c.toDataURL('image/jpeg',.87)
  if(!hasJPEGData(image))throw Error('Invalid photo')
- if(i===9&&Object.keys(photos).some(k=>k!='8'&&photos[k]===image)){skipped++;continue}
+ let key=i
+ if(i===9){
+  const slots=extraPhotoSlots(photos)
+  if([...views.keys(),...slots].some(slot=>photos[slot]===image)){skipped++;continue}
+  key=(slots.at(-1)??8)+1
+  if(!Number.isSafeInteger(key)){
+   key=9
+   while(Object.hasOwn(photos,key))key++
+  }
+ }
  if(photos[key]===image)continue
  replacePhoto(key,image)
  changed=true
@@ -175,10 +183,14 @@ const jpegPrefix='data:image/jpeg;base64,'
 function hasJPEGData(image){
  return typeof image==='string'&&image.startsWith(jpegPrefix)&&image.length>jpegPrefix.length
 }
+function extraPhotoSlots(collection){
+ return Object.keys(collection).filter(key=>/^[1-9][0-9]*$/.test(key))
+  .map(Number).filter(slot=>slot>=9&&Number.isSafeInteger(slot)).sort((a,b)=>a-b)
+}
 function coverage(collection){
  const seen=new Map(),missing=[],duplicates=[],frames=[]
  let skipped=0
- for(let key of [...views.keys(),...Object.keys(collection).map(Number).filter(k=>k>=9).sort((a,b)=>a-b)]){
+ for(let key of [...views.keys(),...extraPhotoSlots(collection)]){
   const image=collection[key]
   if(!hasJPEGData(image)){if(key<8)missing.push(views[key]);continue}
   if(seen.has(image)){

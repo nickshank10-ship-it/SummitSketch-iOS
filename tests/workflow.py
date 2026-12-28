@@ -74,3 +74,10 @@ assert processing['steps'][1]['env']['STATUS_BUILD']=='${{ github.run_number }}'
 assert processing['steps'][1]['env']['AFTER_UPLOAD']=='true'
 assert all(job['steps'][0]['with']['persist-credentials']=='false' for job in jobs.values())
 print('Pre-macOS credential gate, retry prevention and separate read-only processing passed')
+concurrency=workflow['concurrency']
+assert concurrency['cancel-in-progress']=='false'
+upload_condition=preflight['if']
+operation_check="github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.operation == 'upload'"
+assert upload_condition==operation_check
+assert concurrency['group']=="${{ "+operation_check+" && 'summitsketch-internal-upload' || github.run_id }}"
+print('Internal uploads are serialized without blocking compile or status runs')

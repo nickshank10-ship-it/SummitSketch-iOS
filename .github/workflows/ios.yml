@@ -13,6 +13,10 @@ on:
         type: string
         description: Existing SummitSketch build number for status only
         required: false
+# Serialize uploads and their processing checks. Compile and status runs stay independent.
+concurrency:
+  group: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.operation == 'upload' && 'summitsketch-internal-upload' || github.run_id }}
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:

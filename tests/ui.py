@@ -2,6 +2,27 @@ from playwright.sync_api import sync_playwright
 from pathlib import Path
 with sync_playwright() as pw:
  b=pw.chromium.launch()
+ # Match the iOS smoke-test route with real mobile touch events. Retain the
+ # exact navigation nodes between renders so WKWebView can keep their identity.
+ touch=b.new_page(viewport={'width':390,'height':844},has_touch=True,is_mobile=True)
+ touch.set_default_timeout(5000)
+ touch_errors=[]
+ touch.on('pageerror',lambda e: touch_errors.append(str(e)))
+ touch.goto(Path('App/index.html').resolve().as_uri())
+ touch.get_by_role('heading',name='Building dimensions',exact=True).wait_for()
+ touch.evaluate("window.originalNav = Array.from(document.querySelectorAll('nav button'))")
+ for tab,heading in [('Capture','Walk the perimeter'),('Compare','Satellite cross-check'),('Report','Exterior elevations'),('Model','Building dimensions')]:
+  touch.get_by_role('button',name=tab,exact=True).tap()
+  touch.get_by_text(heading,exact=True).wait_for()
+  assert touch.evaluate("originalNav.every((button,i)=>document.querySelectorAll('nav button')[i]===button)")
+  assert touch.locator('nav button[aria-current=page]').count()==1
+  assert touch.locator('nav button[aria-current=page]').inner_text()==tab
+ touch.get_by_role('button',name='Plans',exact=True).tap()
+ touch.get_by_role('heading',name='Monthly plans',exact=True).wait_for()
+ assert touch.locator('nav button[aria-current=page]').count()==0
+ assert not touch_errors,touch_errors
+ touch.close()
+ print('Touch navigation, expected headings and stable accessibility controls passed')
  p=b.new_page(viewport={'width':390,'height':844})
  p.set_default_timeout(2500)
  errors=[]

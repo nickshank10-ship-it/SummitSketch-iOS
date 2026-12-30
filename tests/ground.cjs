@@ -51,7 +51,12 @@ for(const key of ['w','d','h','p']){
 }
 console.log('40 cross-view cases plus conflict hold, retrace, manual edit, image replacement, duplicate exclusion and JSON passed')
 const page={}
-ctx.document={getElementById:id=>id==='page'?page:null,querySelector:()=>({})}
+const nav={children:[],appendChild(button){this.children.push(button)}}
+ctx.document={
+ getElementById:id=>id==='page'?page:null,
+ querySelector:()=>nav,
+ createElement:()=>({classList:{toggle(){}},addEventListener(){},setAttribute(){},removeAttribute(){}})
+}
 run("render=originalRender")
 run("tab=3;photos={0:'data:image/jpeg;base64,a',4:'data:image/jpeg;base64,b'};job.ground={w:{0:40,4:48}};render()")
 assert.match(page.innerHTML,/Conflicting traces/)

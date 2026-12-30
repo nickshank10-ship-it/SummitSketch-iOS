@@ -39,7 +39,8 @@ else:
     raise AssertionError('Selected unsuitable simulator')
 assert destination({**excluded,runtime+'18-4':[phone],runtime+'26-2':[new]})==new['udid']
 assert destination({runtime+'26-2':[dict(phone,name='iPhone 17 Pro')],runtime+'26-2-1':[new]})==new['udid']
-setup, device_build, smoke = jobs['compile']['steps'][1:4]
+sdk, setup, device_build, smoke = jobs['compile']['steps'][1:5]
+assert 'xcrun --sdk iphoneos --show-sdk-version' in sdk['run'] and 'GITHUB_ENV' in sdk['run']
 assert 'xcodegen generate' in setup['run'] and 'xcodebuild' not in setup['run']
 assert device_build['if'] == "github.event_name == 'push' || inputs.operation == 'compile'"
 assert 'generic/platform=iOS' in device_build['run']

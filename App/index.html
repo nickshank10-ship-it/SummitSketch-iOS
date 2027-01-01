@@ -481,7 +481,7 @@ function compareOutline(model){
  if(measured.error)return {status:'retrace'}
  const {w,d,o}=model
  const W=w+2*o,D=d+2*o
- if(![w,d,o,W,D,W*D].every(Number.isFinite)||w<=0||d<=0||o<0)return {status:'incomplete'}
+ if(![w,d,o,W,D,W*D].every(Number.isFinite)||w<=0||d<=0||o<0)return {status:'incomplete',measured}
  const compare=(field,aerial)=>({field,aerial,delta:aerial-field,percent:100*(aerial-field)/field})
  const width=compare(W,measured.widthFt),depth=compare(D,measured.depthFt),planArea=compare(W*D,measured.areaSqFt)
  const within=(a,b)=>Math.abs(a-b)<=b*(.05+1e-12)
@@ -497,11 +497,35 @@ function compareOutline(model){
  const status=sideMismatch||!within(measured.areaSqFt,W*D)?'review':'within'
  return {status,thresholdPct:5,sensitivity,measured,width,depth,planArea,edges,possibleAxisSwap:sideMismatch&&swapped&&(!within(measured.widthFt,W)||!within(measured.depthFt,D))}
 }
+function aerialRoofDimensions(model){
+ const trace=model.satelliteTrace
+ if(!trace)return null
+ const result=measureOutline(trace.points,trace.referenceFt)
+ return result.error?null:{widthFt:result.widthFt,depthFt:result.depthFt,areaSqFt:result.areaSqFt}
+}
+function aerialRoofSummary(model){
+ const roof=aerialRoofDimensions(model)
+ if(!roof)return ''
+ return '<div class="line"><b>Roof outline from overhead photo</b><br>'+
+  fmt(roof.widthFt)+' × '+fmt(roof.depthFt)+' ft · '+fmt(roof.areaSqFt)+' ft² horizontal plan area'+
+  '<br>Scaled from the image scale bar. Verify before estimating.</div>'
+}
+function roofDimensionRecommendation(comparison){
+ const {status,measured,sensitivity}=comparison
+ if(!measured)return {status:'needs-aerial',message:'Add a scaled overhead roof trace to cross-check the model.'}
+ if(status==='incomplete')return {status:'aerial-only',widthFt:measured.widthFt,depthFt:measured.depthFt,
+  message:'Use the overhead outline as a preliminary roof plan. Add photo-scaled dimensions for a cross-check.'}
+ if(status!=='within'||!sensitivity.allInside)return {status:'review',
+  message:'Check the door or garage size, roof overhang, and aerial corner marks before using these dimensions.'}
+ return {status:'preliminary-agreement',widthFt:comparison.width.field,depthFt:comparison.depth.field,
+  message:'Use the model roof dimensions as a preliminary estimate. The overhead trace agrees within 5%, including tap uncertainty. Verify any assumed reference sizes.'}
+}
 function satellite(){
  const result=compareOutline(job)
+ const recommendation=roofDimensionRecommendation(result)
  if(result.status==='pending')return 'Satellite check pending'
  if(result.status==='retrace')return 'Trace all four corners to refresh this older or incomplete satellite comparison.'
- if(result.status==='incomplete')return 'Enter positive building width and depth and a nonnegative overhang.'
+ if(result.status==='incomplete')return aerialRoofSummary(job)+'<p>'+recommendation.message+'</p>'
  const delta=x=>(x>0?'+':'')+fmt(x)
  const row=(title,metric,unit)=>'<div class="line">'+title+' · '+fmt(metric.field)+' → '+fmt(metric.aerial)+' '+unit+'<br><b>'+delta(metric.delta)+' '+unit+' ('+delta(metric.percent)+'%)</b></div>'
  const sensitivity=result.sensitivity,range=sensitivity.planSqFt
@@ -510,7 +534,7 @@ function satellite(){
   return '<div class="line">'+edge.label+' · '+fmt(edge.field)+' → '+fmt(edge.aerial)+' ft<br><b>'+delta(edge.percent)+'% · '+flag+'</b><br>Tap range '+fmt(edge.bounds.min)+'–'+fmt(edge.bounds.max)+' ft</div>'
  }).join('')
  const heading=result.status!=='within'?'Review discrepancy':sensitivity.allInside?'Within 5% screening tolerance':'Review trace precision · Within 5% at marked points only'
- return '<b>'+heading+'</b>'+
+ return aerialRoofSummary(job)+'<b>'+heading+'</b><p>'+recommendation.message+'</p>'+
   '<p>Allowing 2 image pixels of movement per mark gives a conservative plan area range of '+fmt(range.min)+'–'+fmt(range.max)+' ft². '+
   (sensitivity.allInside?'All edge and area bounds stay within 5%.':'Bounds extend outside 5%. Check the scale and corners using a longer scale bar or higher resolution image.')+
   ' This checks tap placement only. It assumes an accurate scale and overhead image.</p>'+
@@ -623,7 +647,21 @@ function wallTrace(pts,width,height,mode,edges=[]){
 }
 
 let plane=false,refHeight=0
-function clearScale(){points=[];reference=0;refHeight=0}
+const referenceSizes=[
+ ['Door slab · 30 in',30],['Door slab · 32 in',32],['Door slab · 36 in',36],
+ ['Garage opening · 8 ft',96],['Garage opening · 9 ft',108],['Garage opening · 16 ft',192],
+ ['Letter sheet · 11 in long edge',11]
+]
+let referencePreset=''
+function enterReference(value){reference=Number(value);referencePreset=String()}
+function chooseReference(index){
+ const preset=referenceSizes[index]
+ referencePreset=preset?.[0]||''
+ reference=preset?preset[1]/12:0
+ points=[]
+ render()
+}
+function clearScale(){points=[];reference=0;refHeight=0;referencePreset=''}
 function tracePanel(sat){
  let choices=''
  if(sat){
@@ -641,10 +679,11 @@ function tracePanel(sat){
  const options=Object.entries({w:'Front width',d:'Side depth',h:'Wall height',...(job.hip?{}:{p:'Pitch from gable end'}),open:'Add rectangular opening'}).map(([k,v])=>'<option value="'+k+'" '+(k===target?'selected':'')+'>'+v+'</option>').join('')
  const controls=sat?'':'<select aria-label="View" onchange="selected=+this.value;clearScale();render()">'+choices+'</select><select aria-label="Dimension" onchange="target=this.value;points=[];render()">'+options+'</select><select aria-label="Calibration" onchange="plane=this.selectedIndex===1;clearScale();render()"><option>Straight-on · known length</option><option '+(plane?'selected':'')+'>Angled · measured rectangle</option></select>'
  let guide
+ const presetPicker='<label>Reference size<select aria-label="Reference size" onchange="chooseReference(this.selectedIndex-1)"><option>Enter a known length</option>'+referenceSizes.map(([label])=>'<option '+(referencePreset===label?'selected':'')+'>'+label+'</option>').join('')+'</select></label><p>Use a size you can confirm from a label or plan. If you assume a size, the result is an estimate. Mark the slab edges or inside edges of the garage opening. Keep the reference and the edge you want to measure in the same flat plane.</p>'
  if(corrected){
   guide='<p>Use one flat wall. Choose a large measured rectangle with level top and vertical sides. Tap top left, top right, bottom right, bottom left. Then tap '+measurement+' on that same plane. Avoid projecting eaves or recessed windows.</p><div class=grid><label>Reference width · ft<input type=number step=any min=0 value="'+reference+'" onchange="reference=+this.value"></label><label>Reference height · ft<input type=number step=any min=0 value="'+refHeight+'" onchange="refHeight=+this.value"></label></div>'
  }else if(!sat&&target==='p')guide='<p>Face the gable straight on. Keep the camera level. Tap '+measurement+'. Use a full, symmetrical gable with both ends visible. For an oblique photo, choose angled calibration.</p>'
- else guide='<label>Known '+(sat?'scale bar':'reference')+' length · ft<input type=number min=0 step=any value="'+reference+'" onchange="reference=+this.value"></label><p>Tap both ends of the reference, then '+(sat?'all four outer roof corners in perimeter order, front edge first':measurement+'. Use a straight-on view and keep all points in the same plane')+'.</p>'
+ else guide=(sat?'':presetPicker)+'<label>Known '+(sat?'scale bar':'reference')+' length · ft<input type=number min=0 step=any value="'+reference+'" onchange="enterReference(this.value)"></label><p>Tap both ends of the reference, then '+(sat?'all four outer roof corners in perimeter order, front edge first':measurement+'. Use a straight-on view and keep all points in the same plane')+'.</p>'
  return '<section><h3>Measure from image</h3>'+controls+(!sat&&target==='open'?'<label>Deduct from<select id="deductWall"><option value="">Choose elevation</option>'+wallNames.map((name,i)=>'<option value="'+i+'" '+(selected===2*i?'selected':'')+'>'+name+'</option>').join('')+'</select></label>':'')+guide+(sat?'<button onclick="clearScale();render()">Start new trace</button><p>Apply saves the new comparison. Until then the report keeps the last applied trace.</p>':'')+'<canvas id=trace></canvas><div class=row><button onclick="points.pop();setupTrace()">Undo</button><span id=step></span><button id=applyTraceButton class=primary onclick="applyTrace()" disabled>Apply</button></div></section>'
 }
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])
@@ -780,6 +819,7 @@ function applyTrace(){
  if(tab===1&&!corrected&&target!=='p'){
   job.straightTraces??=[]
   job.straightTraces.push({...traceMetadata,view:views[selected],target,referenceFt:reference,
+   ...(referencePreset?{referencePreset,referenceSizeVerified:false}:{}),
    points:points.map(point=>point.slice()),value:v,...(opening?{wall:wallNames[+side]}:{})})
  }
  if(tab===2)rememberOutline(job,points,reference,$('trace'))
@@ -798,6 +838,7 @@ function applyTrace(){
   }
   held=recordDimension(target,selected,cents(v),corrected)
  }
+ if(tab===1&&!corrected&&target!=='p'&&referencePreset)job.log.push('Estimated scale · '+referencePreset+' · verify actual size')
  points=[];if(tab===2)loadSavedOutline();save();render();note(held?'Photos disagree by over 5%. Model unchanged. Remeasure or enter a field value.':'Applied · '+(Array.isArray(v)?v.map(fmt).join(' × ')+' ft':fmt(v)))
 }
 function printIt(){if(bridge)bridge.postMessage({action:'print'});else window.print()}
@@ -847,7 +888,7 @@ function exportIt(i){
   const {count,missing,duplicates,skipped,extras}=coverage(photos)
   photoCoverage={count,missing,duplicates,skipped,extras}
  }
- let data=i===1?'# SummitSketch, feet, Z up\n'+v.map(p=>'v '+p.join(' ')).concat([...faces,...roof].map(f=>'f '+f.map(x=>x+1).join(' '))).join('\n'):i===2?xml:JSON.stringify({units:'ft',job,photoCoverage,groundComparison:groundChecks(job,photos),quantities:calc(job),satelliteComparison:compareOutline(job),roofSchedule:roofSchedule(job),elevations:elevationSchedule(job),mesh:{v,faces,roof}},null,2)
+ let data=i===1?'# SummitSketch, feet, Z up\n'+v.map(p=>'v '+p.join(' ')).concat([...faces,...roof].map(f=>'f '+f.map(x=>x+1).join(' '))).join('\n'):i===2?xml:JSON.stringify({units:'ft',job,photoCoverage,groundComparison:groundChecks(job,photos),quantities:calc(job),satelliteComparison:compareOutline(job),roofDimensionRecommendation:roofDimensionRecommendation(compareOutline(job)),roofSchedule:roofSchedule(job),elevations:elevationSchedule(job),mesh:{v,faces,roof}},null,2)
  if(bridge)return bridge.postMessage({action:ext,text:data})
  let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data]));a.download='SummitSketch.'+ext;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
 }

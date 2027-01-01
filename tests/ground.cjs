@@ -8,6 +8,11 @@ run("const originalRender=render;render=()=>{};photos={0:'data:image/jpeg;base64
 function trace(slot,length){
  run('selected='+slot+';points=[[0,0],[100,0],[0,0],['+length*10+',0]];applyTrace()')
 }
+run("chooseReference(2)")
+assert.equal(run("reference"),3)
+assert.equal(run("referencePreset"),"Door slab · 36 in")
+run("enterReference(10)")
+assert.equal(run("referencePreset"),"")
 trace(0,40)
 trace(4,48)
 assert.equal(run('job.w'),40)

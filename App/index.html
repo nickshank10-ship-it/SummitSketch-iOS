@@ -204,12 +204,13 @@ function coverage(collection){
  const count=8-missing.length-duplicates.length
  return {count,frames,missing,duplicates,skipped,extras:frames.length-count}
 }
+const minimumMeshOverlapPhotos=8
 function coverageText(c){
  const lines=[]
  if(c.missing.length)lines.push('Still needed · '+c.missing.join(', '))
  if(c.duplicates.length)lines.push('Retake · '+c.duplicates.join(', '))
  if(c.skipped)lines.push('Repeated extra images excluded · '+c.skipped)
- if(c.count===8)lines.push('All eight slots have distinct files. Verify direction and overlap visually.')
+ if(c.count===8)lines.push('All eight views are filled. Check that neighboring photos show the same corners, windows or roof edges.')
  lines.push('Unique extra photos · '+c.extras)
  return lines.join('. ')
 }
@@ -231,6 +232,8 @@ function mesh(){
  if(scan)return note('A scan is already running.')
  const c=coverage(photos)
  if(c.count!==8)return note(coverageText(c))
+ const remaining=minimumMeshOverlapPhotos-c.extras
+ if(remaining>0)return note('Add '+remaining+' more unique overlapping '+(remaining===1?'photo':'photos')+' before reconstructing.')
  if(!bridge)return note('Photo reconstruction requires the iOS build.')
  note('Preparing '+c.frames.length+' ground photos…')
  const token=Date.now()+'-'+(++scanNumber)
@@ -548,7 +551,7 @@ function render(){
  let h='<div class="row"><span class=tag>'+(job.demo?'Example project':'Current project')+' · '+count+'/8 views</span><details class=hide><summary>New project</summary><button onclick="resetJob()">Clear current draft &amp; start</button></details></div>'
  h+=tab===0?'<label>Address or project<input value="'+esc(job.name)+'" onchange="job.name=this.value;save()"></label>':'<h2>'+esc(job.name||'Untitled building')+'</h2>'
  if(job.demo&&tab!==4)h+='<div class=warn>Sample dimensions · start a new project before field use.</div>'
- if(tab===0)h+='<section><h2>Walk the perimeter</h2><p>Start at the front. Keep the foundation, corners and eaves in view. Take overlapping shots between stops, including obscured returns. Include a measured reference on each face.</p><div class=grid>'+views.map((v,i)=>pick(i,(hasJPEGData(photos[i])?'✓ ':'＋ ')+v)).join('')+'</div><br>'+pick(9,'Add overlapping photos · '+capture.extras+' unique',true)+'</section><section><h3>Photo mesh · iOS</h3><p>'+coverageText(capture)+'</p><p>Use a dense set with roughly 70% overlap. This experimental USDZ is separate from the dimensioned model. Eight views alone may fail.</p><button onclick="mesh()">Reconstruct & share USDZ</button></section><button class=primary onclick="go(1)">Measure building →</button>'
+ if(tab===0)h+='<section><h2>Walk the perimeter</h2><p>Start at the front. Keep the foundation, corners and eaves in view. Take overlapping shots between stops, including obscured returns. Include a measured reference on each face.</p><div class=grid>'+views.map((v,i)=>pick(i,(hasJPEGData(photos[i])?'✓ ':'＋ ')+v)).join('')+'</div><br>'+pick(9,'Add overlapping photos · '+capture.extras+'/'+minimumMeshOverlapPhotos+' minimum for mesh',true)+'</section><section><h3>Photo mesh · iOS</h3><p>'+coverageText(capture)+'</p><p>Start with the eight labeled views. Then tap <b>Add overlapping photos</b> and add at least one shot between each pair of views, including Left front back to Front. Keep about 70% of the previous view in each shot. Add more around corners or wherever coverage is thin. This minimum is a starting point. You can tap <b>Measure building</b> anytime to continue with measurements and reports.</p><button onclick="mesh()">Reconstruct & share USDZ</button></section><button class=primary onclick="go(1)">Measure building →</button>'
  if(tab===1||tab===3){
  if(m.valid)h+='<section class=hero><div class=row><small>3D  /  '+(job.hip?'HIP':'GABLE')+'</small><small class=hide>Drag to rotate ↻</small></div><canvas id=model width=900 height=420></canvas><div class=row>'+[['Roof ft²',m.area],['Squares',m.area/100],['Net wall ft²',m.net]].map(([l,v])=>'<div><small>'+l+'</small><b>'+fmt(v)+'</b></div>').join('')+'</div></section>'
  else h+='<p class=warn>Enter positive width, depth, height and pitch up to 36/12. Hip width must equal or exceed depth. Check openings and overhang.</p>'

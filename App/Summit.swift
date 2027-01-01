@@ -1,3 +1,4 @@
+import ImageIO
 import SwiftUI
 import WebKit
 import StoreKit
@@ -81,17 +82,24 @@ final class FieldController: UIViewController, WKScriptMessageHandler, WKNavigat
               data.starts(with:[0xff,0xd8,0xff]) else { throw CocoaError(.fileReadCorruptFile) }
         let url = dir.appendingPathComponent(String(format:"%04d.jpg",index))
         try await Task.detached(priority:.utility) {
+            guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+                  CGImageSourceCreateImageAtIndex(source, 0, nil) != nil else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
             try data.write(to:url,options:.atomic)
         }.value
     }
     func reconstruct(_ token:String, _ count:Int, _ dir:URL) async {
         let file = dir.appendingPathExtension("usdz")
         defer { working = false; finishScan(token); try? FileManager.default.removeItem(at:dir) }
+        var recovery = "Could not prepare the photos. Close and reopen SummitSketch, then try again."
         do {
             try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
             for index in 0..<count {
+                recovery = "Could not prepare photo \(index + 1) of \(count). Re-select that photo from your library or retake it, then try again."
                 try await stageFrame(token,index,dir)
             }
+            recovery = "Could not build a photo mesh. Tap Add overlapping photos and fill in gaps between views, especially around corners. You can still use Measure building."
             notice("Building model from \(count) photos…")
             let session = try PhotogrammetrySession(input:dir)
             try session.process(requests:[.modelFile(url:file,detail:.reduced)])
@@ -100,6 +108,7 @@ final class FieldController: UIViewController, WKScriptMessageHandler, WKNavigat
                 case .requestProgress(_,let fraction): notice("Reconstructing \(Int(fraction*100))%")
                 case .requestError(_,let error): throw error
                 case .processingComplete:
+                    recovery = "Reconstruction finished without a shareable USDZ. Close and reopen SummitSketch, then retry. You can still use Measure building."
                     guard FileManager.default.fileExists(atPath:file.path) else { throw CocoaError(.fileNoSuchFile) }
                     notice("Unscaled mesh ready · compare against field measurements")
                     share(file);return
@@ -107,6 +116,10 @@ final class FieldController: UIViewController, WKScriptMessageHandler, WKNavigat
                 }
             }
             throw CocoaError(.fileNoSuchFile)
-        } catch { try? FileManager.default.removeItem(at:file);notice("Reconstruction failed. Check overlap and coverage. "+error.localizedDescription) }
+        } catch {
+            try? FileManager.default.removeItem(at:file)
+            let failure = error as NSError
+            notice(recovery + " Reference: \(failure.domain) \(failure.code).")
+        }
     }
 }

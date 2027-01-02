@@ -97,7 +97,6 @@ final class FieldController: UIViewController, WKScriptMessageHandler, WKNavigat
     func reconstruct(_ token:String, _ count:Int, _ dir:URL) async {
         let file = dir.appendingPathExtension("usdz")
         defer { working = false; finishScan(token); try? FileManager.default.removeItem(at:dir) }
-        var rejectedPhotos = 0
         var recovery = "Could not prepare the photos. Close and reopen SummitSketch, then try again."
         do {
             try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
@@ -107,32 +106,50 @@ final class FieldController: UIViewController, WKScriptMessageHandler, WKNavigat
             }
             recovery = "The 3D engine stopped after loading your photos. Keep the saved set. You can use Measure building for measurements and reports."
             notice("Building model from \(count) photos…")
-            var configuration = PhotogrammetrySession.Configuration()
-            configuration.featureSensitivity = .high
-            let session = try PhotogrammetrySession(input:dir, configuration:configuration)
-            try session.process(requests:[.modelFile(url:file,detail:.reduced)])
-            for try await output in session.outputs {
-                switch output {
-                case .requestProgress(_,let fraction): notice("Reconstructing \(Int(fraction*100))%")
-                case .invalidSample, .skippedSample: rejectedPhotos += 1
-                case .requestError(_,let error): throw error
-                case .processingComplete:
-                    recovery = "Reconstruction finished without a shareable USDZ. Close and reopen SummitSketch, then retry. You can still use Measure building."
-                    guard FileManager.default.fileExists(atPath:file.path) else { throw CocoaError(.fileNoSuchFile) }
-                    notice("Unscaled mesh ready · compare against field measurements")
-                    share(file);return
-                default: break
-                }
+            do {
+                try await buildMesh(from:dir, to:file, highSensitivity:true)
+            } catch let failure as NSError where failure.domain == "CoreOC.PhotogrammetrySession.Error" && failure.code == 6 {
+                try? FileManager.default.removeItem(at:file)
+                notice("Retrying your saved photos with standard matching…")
+                try await buildMesh(from:dir, to:file, highSensitivity:false)
             }
-            throw CocoaError(.fileNoSuchFile)
+            notice("Unscaled mesh ready · compare against field measurements")
+            share(file)
         } catch {
             try? FileManager.default.removeItem(at:file)
             let failure = error as NSError
             let message = failure.domain == "SummitSketch.PhotoTransfer"
                 ? "Could not transfer a photo for reconstruction. Close and reopen SummitSketch and retry your saved photos."
-                : recovery
-            let rejected = rejectedPhotos == 0 ? "" : " The 3D engine skipped or rejected \(rejectedPhotos) photo inputs."
-            notice(message + rejected + " Reference: \(failure.domain) \(failure.code).")
+                : failure.domain == "SummitSketch.MeshOutput"
+                    ? "Reconstruction ended without a shareable USDZ. Your photos are still saved."
+                    : recovery
+            notice(message + " Reference: \(failure.domain) \(failure.code).")
         }
     }
+    private func buildMesh(from directory:URL, to file:URL, highSensitivity:Bool) async throws {
+        var configuration = PhotogrammetrySession.Configuration()
+        if highSensitivity { configuration.featureSensitivity = .high }
+        let session = try PhotogrammetrySession(input:directory, configuration:configuration)
+        var rejectedPhotos = 0
+        try session.process(requests:[.modelFile(url:file,detail:.reduced)])
+        for try await output in session.outputs {
+            switch output {
+            case .requestProgress(_,let fraction):
+                notice("Reconstructing \(Int(fraction*100))% · \(rejectedPhotos) photos skipped or rejected")
+            case .invalidSample, .skippedSample:
+                rejectedPhotos += 1
+            case .requestError(_,let error):
+                throw error
+            case .processingComplete:
+                guard FileManager.default.fileExists(atPath:file.path) else {
+                    throw NSError(domain:"SummitSketch.MeshOutput",code:1)
+                }
+                return
+            default:
+                break
+            }
+        }
+        throw NSError(domain:"SummitSketch.MeshOutput",code:1)
+    }
+
 }

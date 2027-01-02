@@ -97,6 +97,7 @@ final class FieldController: UIViewController, WKScriptMessageHandler, WKNavigat
     func reconstruct(_ token:String, _ count:Int, _ dir:URL) async {
         let file = dir.appendingPathExtension("usdz")
         defer { working = false; finishScan(token); try? FileManager.default.removeItem(at:dir) }
+        var rejectedPhotos = 0
         var recovery = "Could not prepare the photos. Close and reopen SummitSketch, then try again."
         do {
             try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
@@ -104,13 +105,16 @@ final class FieldController: UIViewController, WKScriptMessageHandler, WKNavigat
                 recovery = "Could not prepare photo \(index + 1) of \(count). Re-select that photo from your library or retake it, then try again."
                 try await stageFrame(token,index,dir)
             }
-            recovery = "Could not build a photo mesh. Tap Add overlapping photos and fill in gaps between views, especially around corners. You can still use Measure building."
+            recovery = "The 3D engine stopped after loading your photos. Keep the saved set. You can use Measure building for measurements and reports."
             notice("Building model from \(count) photos…")
-            let session = try PhotogrammetrySession(input:dir)
+            var configuration = PhotogrammetrySession.Configuration()
+            configuration.featureSensitivity = .high
+            let session = try PhotogrammetrySession(input:dir, configuration:configuration)
             try session.process(requests:[.modelFile(url:file,detail:.reduced)])
             for try await output in session.outputs {
                 switch output {
                 case .requestProgress(_,let fraction): notice("Reconstructing \(Int(fraction*100))%")
+                case .invalidSample, .skippedSample: rejectedPhotos += 1
                 case .requestError(_,let error): throw error
                 case .processingComplete:
                     recovery = "Reconstruction finished without a shareable USDZ. Close and reopen SummitSketch, then retry. You can still use Measure building."
@@ -127,7 +131,8 @@ final class FieldController: UIViewController, WKScriptMessageHandler, WKNavigat
             let message = failure.domain == "SummitSketch.PhotoTransfer"
                 ? "Could not transfer a photo for reconstruction. Close and reopen SummitSketch and retry your saved photos."
                 : recovery
-            notice(message + " Reference: \(failure.domain) \(failure.code).")
+            let rejected = rejectedPhotos == 0 ? "" : " The 3D engine skipped or rejected \(rejectedPhotos) photo inputs."
+            notice(message + rejected + " Reference: \(failure.domain) \(failure.code).")
         }
     }
 }

@@ -217,6 +217,7 @@ function coverageText(c){
 // Keep references to the selected images. Swift pulls one JPEG after each disk write.
 let scan=null,scanNumber=0
 function meshFrame(token,index){
+ if(typeof index==="string"&&/^\d+$/.test(index))index=Number(index)
  if(!scan||token!==scan.token||index!==scan.next||index>=scan.frames.length)return null
  const image=scan.frames[index]
  if(!hasJPEGData(image))return null
@@ -679,7 +680,7 @@ function tracePanel(sat){
  const options=Object.entries({w:'Front width',d:'Side depth',h:'Wall height',...(job.hip?{}:{p:'Pitch from gable end'}),open:'Add rectangular opening'}).map(([k,v])=>'<option value="'+k+'" '+(k===target?'selected':'')+'>'+v+'</option>').join('')
  const controls=sat?'':'<select aria-label="View" onchange="selected=+this.value;clearScale();render()">'+choices+'</select><select aria-label="Dimension" onchange="target=this.value;points=[];render()">'+options+'</select><select aria-label="Calibration" onchange="plane=this.selectedIndex===1;clearScale();render()"><option>Straight-on · known length</option><option '+(plane?'selected':'')+'>Angled · measured rectangle</option></select>'
  let guide
- const presetPicker='<label>Reference size<select aria-label="Reference size" onchange="chooseReference(this.selectedIndex-1)"><option>Enter a known length</option>'+referenceSizes.map(([label])=>'<option '+(referencePreset===label?'selected':'')+'>'+label+'</option>').join('')+'</select></label><p>Use a size you can confirm from a label or plan. If you assume a size, the result is an estimate. Mark the slab edges or inside edges of the garage opening. Keep the reference and the edge you want to measure in the same flat plane.</p>'
+ const presetPicker='<label>Reference size<select aria-label="Reference size" onchange="chooseReference(this.selectedIndex-1)"><option>Use a measured length</option>'+referenceSizes.map(([label])=>'<option '+(referencePreset===label?'selected':'')+'>'+label+'</option>').join('')+'</select></label><p>Choose a size to estimate without a tape measure. For better accuracy, you can enter one measured length instead. Mark the slab edges or inside edges of the garage opening. Keep the reference and the edge you want to measure in the same flat plane.</p>'
  if(corrected){
   guide='<p>Use one flat wall. Choose a large measured rectangle with level top and vertical sides. Tap top left, top right, bottom right, bottom left. Then tap '+measurement+' on that same plane. Avoid projecting eaves or recessed windows.</p><div class=grid><label>Reference width · ft<input type=number step=any min=0 value="'+reference+'" onchange="reference=+this.value"></label><label>Reference height · ft<input type=number step=any min=0 value="'+refHeight+'" onchange="refHeight=+this.value"></label></div>'
  }else if(!sat&&target==='p')guide='<p>Face the gable straight on. Keep the camera level. Tap '+measurement+'. Use a full, symmetrical gable with both ends visible. For an oblique photo, choose angled calibration.</p>'

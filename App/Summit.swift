@@ -76,10 +76,15 @@ final class FieldController: UIViewController, WKScriptMessageHandler, WKNavigat
     // Each call returns before fetching the next frame. No array of JPEG strings
     // crosses into the app process or stays alive during RealityKit processing.
     func stageFrame(_ token:String, _ index:Int, _ dir:URL) async throws {
-        let value = try await web.callAsyncJavaScript("return meshFrame(token, index)",
-            arguments:["token":token,"index":index],in:nil,in:.page)
-        guard let encoded = value as? String, let data = Data(base64Encoded:encoded),
-              data.starts(with:[0xff,0xd8,0xff]) else { throw CocoaError(.fileReadCorruptFile) }
+        let args = try JSONEncoder().encode([token, String(index)])
+        let parameters = String(decoding: args, as: UTF8.self)
+        let value = try await web.evaluateJavaScript("meshFrame(...\(parameters))")
+        guard let encoded = value as? String else {
+            throw NSError(domain:"SummitSketch.PhotoTransfer",code:1)
+        }
+        guard let data = Data(base64Encoded:encoded), data.starts(with:[0xff,0xd8,0xff]) else {
+            throw NSError(domain:"SummitSketch.PhotoData",code:1)
+        }
         let url = dir.appendingPathComponent(String(format:"%04d.jpg",index))
         try await Task.detached(priority:.utility) {
             guard let source = CGImageSourceCreateWithData(data as CFData, nil),
@@ -119,7 +124,10 @@ final class FieldController: UIViewController, WKScriptMessageHandler, WKNavigat
         } catch {
             try? FileManager.default.removeItem(at:file)
             let failure = error as NSError
-            notice(recovery + " Reference: \(failure.domain) \(failure.code).")
+            let message = failure.domain == "SummitSketch.PhotoTransfer"
+                ? "Could not transfer a photo for reconstruction. Close and reopen SummitSketch and retry your saved photos."
+                : recovery
+            notice(message + " Reference: \(failure.domain) \(failure.code).")
         }
     }
 }
